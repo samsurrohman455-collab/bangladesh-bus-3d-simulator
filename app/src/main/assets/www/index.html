@@ -141,7 +141,7 @@
           <div><span>FUEL</span><strong id="menu-bus-fuel">100%</strong></div>
         </div>
         <div class="controls-hint">
-          <b>WASD / Arrows</b> Drive • <b>Space</b> Handbrake • <b>O</b> Door • <b>C</b> Cam • <b>H</b> Horn • <b>L</b> Lights • <b>Q/E</b> Blinkers
+          <b>WASD / Arrows</b> Drive • <b>R</b> Reverse • <b>Space</b> Handbrake • <b>O</b> Door • <b>C</b> Cam • <b>H</b> Horn • <b>L</b> Lights • <b>Q/E</b> Blinkers
         </div>
       </div>
     </div>
@@ -365,8 +365,15 @@
           </div>
         </div>
         <div class="setting-row">
-          <label>Engine &amp; Ambience Audio</label>
+          <label>Engine &amp; Street Audio</label>
           <div class="segmented" id="set-sound">
+            <button data-val="on" class="active">On</button>
+            <button data-val="off">Off</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label>Driver, Helper &amp; Passenger Voices</label>
+          <div class="segmented" id="set-voice">
             <button data-val="on" class="active">On</button>
             <button data-val="off">Off</button>
           </div>
@@ -485,6 +492,7 @@
           <button id="btn-horn" class="hud-pill-btn hud-horn-btn" title="Air Horn">📯</button>
         </div>
         <div class="hud-top-right">
+          <button id="btn-voice" class="hud-pill-btn active" title="Toggle Driver, Helper &amp; Passenger Voices">🗣️ VOICE</button>
           <button id="btn-hazard" class="hud-pill-btn" title="Hazard Warning Lights">⚠️ HAZ</button>
           <button id="btn-nav-service" class="hud-pill-btn" title="Navigate Nearest Service Station">🧭 NAV</button>
           <button id="btn-ledger" class="hud-pill-btn" title="Condition, Insurance &amp; Ledger">📊 STATUS</button>
@@ -513,6 +521,10 @@
 
     <!-- Center-Top Alerts (Traffic Warnings / Police / Boarding / Toll / Fuel / Service Action) -->
     <div id="hud-alert" class="hud-alert hidden"></div>
+    <div id="hud-voice-pill" class="hud-voice-pill hidden" role="status" aria-live="polite">
+      <span id="hud-voice-role" class="voice-role-badge">🗣️ হেলপার</span>
+      <span id="hud-voice-text" class="voice-line-txt"></span>
+    </div>
     <div id="hud-online-pill" class="convoy-hud-pill hidden">
       <span id="hud-online-text">🌐 Room</span>
       <button id="btn-hud-online">💬 ROOM / CHAT</button>
@@ -584,10 +596,16 @@
 
       <div class="controls-right">
         <div class="right-aux">
-          <button id="btn-handbrake" class="hb-btn" aria-label="Handbrake">
-            <span>P</span>
-            <small>HANDBRAKE</small>
-          </button>
+          <div class="right-aux-row">
+            <button id="btn-handbrake" class="hb-btn aux-btn" aria-label="Handbrake">
+              <span>P</span>
+              <small>PARK</small>
+            </button>
+            <button id="btn-reverse" class="aux-btn rev-btn" aria-label="Reverse Gear">
+              <span>R</span>
+              <small>REV</small>
+            </button>
+          </div>
           <div class="right-aux-row">
             <button id="btn-trans-toggle" class="aux-btn" aria-label="Toggle Auto/Manual">
               <span>⚙️</span>
@@ -599,13 +617,13 @@
             </button>
           </div>
         </div>
-        <button id="btn-brake" class="pedal-btn pedal-brake" aria-label="Brake or Reverse">
+        <button id="btn-brake" class="pedal-btn pedal-brake" aria-label="Brake">
           <span>BRAKE</span>
-          <small>REV</small>
+          <small>STOP</small>
         </button>
         <button id="btn-gas" class="pedal-btn pedal-gas" aria-label="Accelerator">
           <span>GAS</span>
-          <small>ACCEL</small>
+          <small id="btn-gas-sub">ACCEL</small>
         </button>
       </div>
     </div>
@@ -946,6 +964,8 @@
   <script src="js/config.js"></script>
   <script src="js/textures.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/dialogue.js"></script>
+  <script src="js/humans.js"></script>
   <script src="js/busModel.js"></script>
   <script src="js/world.js"></script>
   <script src="js/environment.js"></script>

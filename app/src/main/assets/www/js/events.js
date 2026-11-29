@@ -19,6 +19,21 @@
   }
 
   function createRobberNpc() {
+    if (global.BDHumanFactory) {
+      const g = global.BDHumanFactory.createStandingHuman(1, { role: 'roadblock' });
+      const arm = g.userData.armR;
+      if (arm) {
+        arm.rotation.x = -1.6;
+        const torch = new THREE.Mesh(
+          new THREE.SphereGeometry(0.08, 6, 6),
+          new THREE.MeshBasicMaterial({ color: 0xef4444 })
+        );
+        torch.position.set(0, -0.52, 0.04);
+        arm.add(torch);
+        g.userData.arm = arm;
+      }
+      return g;
+    }
     const g = new THREE.Group();
     const legs = new THREE.Mesh(
       new THREE.BoxGeometry(0.36, 0.72, 0.24),

@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.speech.tts.TextToSpeech
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -42,17 +43,36 @@ import com.example.firebase.BusFirebaseRepository
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.IOException
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
   private var webViewRef: WebView? = null
   private lateinit var firebaseRepo: BusFirebaseRepository
+  private var tts: TextToSpeech? = null
+  @Volatile private var ttsReady: Boolean = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     hideSystemBars()
+
+    tts = TextToSpeech(applicationContext) { status ->
+      if (status == TextToSpeech.SUCCESS) {
+        val engine = tts ?: return@TextToSpeech
+        val bdLocale = Locale.Builder().setLanguage("bn").setRegion("BD").build()
+        val inLocale = Locale.Builder().setLanguage("bn").setRegion("IN").build()
+        var res = engine.setLanguage(bdLocale)
+        if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+          res = engine.setLanguage(inLocale)
+        }
+        if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+          res = engine.setLanguage(Locale.getDefault())
+        }
+        ttsReady = res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED
+      }
+    }
 
     firebaseRepo = BusFirebaseRepository(this) { eventName, payload ->
       dispatchToJs("window.onNativeFirebaseEvent && window.onNativeFirebaseEvent(${JSONObject.quote(eventName)}, $payload);")
@@ -68,8 +88,35 @@ class MainActivity : ComponentActivity() {
         firebaseRepo = firebaseRepo,
         onDispatchJs = { script -> dispatchToJs(script) },
         onWebViewCreated = { webView -> webViewRef = webView },
+        onSpeak = { text, pitch, rate, volume -> speakNative(text, pitch, rate, volume) },
+        onStopSpeech = { stopNativeSpeech() },
+        onIsTtsReady = { ttsReady },
         onExitApp = { finish() }
       )
+    }
+  }
+
+  private fun speakNative(text: String, pitch: Float, rate: Float, volume: Float) {
+    val engine = tts ?: return
+    if (!ttsReady || text.isBlank()) return
+    runOnUiThread {
+      try {
+        engine.setPitch(pitch.coerceIn(0.65f, 1.45f))
+        engine.setSpeechRate(rate.coerceIn(0.75f, 1.35f))
+        val params = Bundle().apply {
+          putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume.coerceIn(0f, 1f))
+        }
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, "bd_voice_${System.currentTimeMillis()}")
+      } catch (_: Exception) {
+        // Ignore transient TTS failures
+      }
+    }
+  }
+
+  private fun stopNativeSpeech() {
+    try {
+      tts?.stop()
+    } catch (_: Exception) {
     }
   }
 
@@ -88,6 +135,7 @@ class MainActivity : ComponentActivity() {
   }
 
   override fun onPause() {
+    stopNativeSpeech()
     webViewRef?.evaluateJavascript("window.onAppPause && window.onAppPause();", null)
     webViewRef?.onPause()
     super.onPause()
@@ -100,6 +148,10 @@ class MainActivity : ComponentActivity() {
   }
 
   override fun onDestroy() {
+    stopNativeSpeech()
+    tts?.shutdown()
+    tts = null
+    ttsReady = false
     firebaseRepo.stopListening()
     webViewRef?.destroy()
     webViewRef = null
@@ -119,6 +171,9 @@ private class AndroidGameBridge(
   private val activity: ComponentActivity,
   private val firebaseRepo: BusFirebaseRepository,
   private val onDispatchJs: (String) -> Unit,
+  private val onSpeak: (String, Float, Float, Float) -> Unit,
+  private val onStopSpeech: () -> Unit,
+  private val onIsTtsReady: () -> Boolean,
   private val onExitApp: () -> Unit
 ) {
   @JavascriptInterface
@@ -128,6 +183,19 @@ private class AndroidGameBridge(
 
   @JavascriptInterface
   fun isAndroid(): Boolean = true
+
+  @JavascriptInterface
+  fun speak(text: String, pitch: Float, rate: Float, volume: Float) {
+    onSpeak(text, pitch, rate, volume)
+  }
+
+  @JavascriptInterface
+  fun stopSpeech() {
+    activity.runOnUiThread { onStopSpeech() }
+  }
+
+  @JavascriptInterface
+  fun isTtsReady(): Boolean = onIsTtsReady()
 
   @JavascriptInterface
   fun vibrate(durationMs: Long) {
@@ -223,6 +291,9 @@ fun GameWebViewScreen(
   firebaseRepo: BusFirebaseRepository,
   onDispatchJs: (String) -> Unit,
   onWebViewCreated: (WebView) -> Unit,
+  onSpeak: (String, Float, Float, Float) -> Unit,
+  onStopSpeech: () -> Unit,
+  onIsTtsReady: () -> Boolean,
   onExitApp: () -> Unit
 ) {
   val context = LocalContext.current
@@ -257,7 +328,7 @@ fun GameWebViewScreen(
       }
 
       addJavascriptInterface(
-        AndroidGameBridge(activity, firebaseRepo, onDispatchJs, onExitApp),
+        AndroidGameBridge(activity, firebaseRepo, onDispatchJs, onSpeak, onStopSpeech, onIsTtsReady, onExitApp),
         "AndroidBridge"
       )
 

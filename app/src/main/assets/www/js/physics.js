@@ -72,8 +72,10 @@
 
     shiftDown(transmission) {
       if (transmission === 'auto') {
-        if (this.autoDriveMode === 'D') this.autoDriveMode = 'N';
-        else if (this.autoDriveMode === 'N' && Math.abs(this.speedMs) < 2.0) {
+        if (this.autoDriveMode === 'D') {
+          this.autoDriveMode = 'N';
+          this.gear = 'N';
+        } else if (this.autoDriveMode === 'N' && Math.abs(this.speedMs) < 3.2) {
           this.autoDriveMode = 'R';
           this.gear = 'R';
         }
@@ -81,9 +83,31 @@
       }
       const idx = MANUAL_SEQUENCE.indexOf(this.gear);
       if (idx > 0) {
+        if (MANUAL_SEQUENCE[idx - 1] === 'R' && Math.abs(this.speedMs) >= 3.2) {
+          return this.gear;
+        }
         this.gear = MANUAL_SEQUENCE[idx - 1];
       }
       return this.gear;
+    }
+
+    toggleReverse(transmission) {
+      const isRev = transmission === 'auto' ? this.autoDriveMode === 'R' : this.gear === 'R';
+      if (Math.abs(this.speedMs) > 3.2) {
+        return { ok: false, isReverse: isRev };
+      }
+      if (isRev) {
+        if (transmission === 'auto') {
+          this.autoDriveMode = 'D';
+        }
+        this.gear = '1';
+        return { ok: true, isReverse: false };
+      }
+      if (transmission === 'auto') {
+        this.autoDriveMode = 'R';
+      }
+      this.gear = 'R';
+      return { ok: true, isReverse: true };
     }
 
     step(dt, input, busSpec, upgrades, sensitivity, transmission, fuel, surfaceInfo, rainInput, mechMods, weatherState) {
@@ -113,23 +137,17 @@
         this.doorOpen = false;
       }
 
-      let gas = input.gas ? 1 : 0;
-      let brake = input.brake ? 1 : 0;
+      const gas = input.gas ? 1 : 0;
+      const brake = input.brake ? 1 : 0;
 
       if (transmission === 'auto') {
         if (this.autoDriveMode === 'D') {
-          if (brake > 0 && this.speedMs <= 0.4) {
-            this.gear = 'R';
-            gas = brake;
-            brake = 0;
-          } else {
-            if (speedKmh > 122) this.gear = '6';
-            else if (speedKmh > 92) this.gear = '5';
-            else if (speedKmh > 64) this.gear = '4';
-            else if (speedKmh > 40) this.gear = '3';
-            else if (speedKmh > 20) this.gear = '2';
-            else this.gear = '1';
-          }
+          if (speedKmh > 122) this.gear = '6';
+          else if (speedKmh > 92) this.gear = '5';
+          else if (speedKmh > 64) this.gear = '4';
+          else if (speedKmh > 40) this.gear = '3';
+          else if (speedKmh > 20) this.gear = '2';
+          else this.gear = '1';
         } else if (this.autoDriveMode === 'R') {
           this.gear = 'R';
         } else {

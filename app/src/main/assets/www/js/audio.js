@@ -18,6 +18,10 @@
       this.tireGain = null;
       this.tireFilter = null;
       this.riverGain = null;
+      this.roadBedGain = null;
+      this.roadBedFilter = null;
+      this.bazaarGain = null;
+      this.cabinGain = null;
       this.hornOsc1 = null;
       this.hornOsc2 = null;
       this.hornGain = null;
@@ -26,6 +30,8 @@
       this.initialized = false;
       this.horning = false;
       this.ambienceTimer = 1.5;
+      this.streetChatterTimer = 2.4;
+      this.bridgeDistAccum = 0;
       this.paxCount = 0;
     }
 
@@ -121,6 +127,19 @@
         const riverCh = makeLoopNoise('lowpass', 520, 0.5);
         this.riverGain = riverCh.gain;
 
+        // Roadbed asphalt rumble & surface resonance
+        const roadCh = makeLoopNoise('lowpass', 240, 0.9);
+        this.roadBedFilter = roadCh.filter;
+        this.roadBedGain = roadCh.gain;
+
+        // City street / bazaar / terminal crowd ambient hum
+        const bazaarCh = makeLoopNoise('bandpass', 720, 0.65);
+        this.bazaarGain = bazaarCh.gain;
+
+        // In-cabin passenger warm murmur bed
+        const cabinCh = makeLoopNoise('bandpass', 540, 0.85);
+        this.cabinGain = cabinCh.gain;
+
         this.initialized = true;
       } catch (_) {
         // Ignore audio init errors on restricted devices
@@ -201,27 +220,146 @@
         this.riverGain.gain.setTargetAtTime(ctx.nearRiver ? 0.065 : 0.0001, now, 0.25);
       }
 
-      // Periodic Bangladesh Environment Ambience (birds, night crickets, rickshaw bell, terminal chime, passenger murmur)
-      this.paxCount = ctx.paxCount || 0;
-      if (!active) return;
-      this.ambienceTimer -= dt;
-      if (this.ambienceTimer <= 0) {
-        this.ambienceTimer = 4.2 + Math.random() * 4.5;
-        if (ctx.isDark && (ctx.rainIntensity || 0) < 0.3) {
-          // Night insects / crickets
-          this.playCricketChirp();
-        } else if (!ctx.isDark && (ctx.rainIntensity || 0) < 0.25 && ctx.speedKmh < 45) {
-          // Morning/day birds singing in rural Bangladesh
-          this.playBirdChirp();
-        }
-        if (ctx.nearCity && Math.random() < 0.65) {
-          // Rickshaw bell or market/terminal bell cue
-          setTimeout(() => this.playRickshawBell(), 450);
-        } else if (this.paxCount > 4 && Math.random() < 0.45) {
-          // Soft passenger chatter tone
-          this.playTone(310 + Math.random() * 90, 0.14, 'sine', 0.02);
+      // Highway asphalt rolling bed & rough road rumble
+      const spd = ctx.speedKmh || 0;
+      if (this.roadBedGain && this.roadBedFilter) {
+        if (!active || spd < 3) {
+          this.roadBedGain.gain.setTargetAtTime(0.0001, now, 0.12);
+        } else {
+          const spdN = Math.min(1, spd / 120);
+          const rough = ctx.surfaceType === 'village' || ctx.surfaceType === 'grass' || ctx.isBrokenRoad;
+          this.roadBedFilter.frequency.setTargetAtTime(rough ? 160 + spdN * 140 : 210 + spdN * 260, now, 0.1);
+          this.roadBedGain.gain.setTargetAtTime(rough ? spdN * 0.16 : spdN * 0.095, now, 0.1);
         }
       }
+
+      // City / Terminal / Bazaar crowd & street hubbub
+      if (this.bazaarGain) {
+        const streetActivity = ctx.nearCity ? (active ? 0.055 : 0.032) : (active ? 0.014 : 0.006);
+        this.bazaarGain.gain.setTargetAtTime(streetActivity, now, 0.35);
+      }
+
+      // In-cabin passenger presence murmur
+      this.paxCount = ctx.paxCount || 0;
+      if (this.cabinGain) {
+        const cabinLevel = active && this.paxCount > 0 ? Math.min(0.038, 0.008 + this.paxCount * 0.0011) : 0.0001;
+        this.cabinGain.gain.setTargetAtTime(cabinLevel, now, 0.3);
+      }
+
+      if (!active) return;
+
+      // Bridge expansion joint rhythmic clacks
+      if (ctx.isBridge && spd > 12) {
+        this.bridgeDistAccum += (spd / 3.6) * dt;
+        if (this.bridgeDistAccum >= 28) {
+          this.bridgeDistAccum = 0;
+          this.playBridgeExpansionClick(spd);
+        }
+      }
+
+      // Periodic Bangladesh Environment & Street Ambience (birds, night crickets, rickshaw bell, CNG/traffic horns)
+      this.ambienceTimer -= dt;
+      if (this.ambienceTimer <= 0) {
+        this.ambienceTimer = ctx.nearCity ? (2.6 + Math.random() * 2.8) : (4.2 + Math.random() * 4.2);
+        if (ctx.isDark && (ctx.rainIntensity || 0) < 0.3) {
+          this.playCricketChirp();
+        } else if (!ctx.isDark && (ctx.rainIntensity || 0) < 0.25 && spd < 50) {
+          this.playBirdChirp();
+        }
+        if (ctx.nearCity && Math.random() < 0.72) {
+          setTimeout(() => this.playRickshawBell(), 320);
+        }
+      }
+
+      // Street traffic background horn / bike / CNG ambience
+      this.streetChatterTimer -= dt;
+      if (this.streetChatterTimer <= 0) {
+        this.streetChatterTimer = ctx.nearCity ? (3.8 + Math.random() * 3.5) : (7.0 + Math.random() * 5.5);
+        if (ctx.nearCity && Math.random() < 0.65) {
+          const kinds = ['cng', 'car', 'bike'];
+          this.playOtherHorn(kinds[Math.floor(Math.random() * kinds.length)], 0.55);
+        }
+      }
+    }
+
+    playBridgeExpansionClick(speedKmh = 50) {
+      if (!this.initialized || !this.enabled || !this.ctx) return;
+      const lvl = Math.min(0.11, 0.04 + (speedKmh / 140) * 0.07);
+      this.playTone(95, 0.045, 'triangle', lvl);
+      setTimeout(() => this.playTone(72, 0.04, 'triangle', lvl * 0.75), 55);
+    }
+
+    playTrafficPassBy(relSpeed = 18, kind = 'car') {
+      if (!this.initialized || !this.enabled || !this.ctx || !this.noiseBuffer) return;
+      const now = this.ctx.currentTime;
+      const isHeavy = kind === 'truck' || kind === 'bus';
+      const dur = isHeavy ? 0.62 : 0.38;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.value = isHeavy ? 1.2 : 1.8;
+      filter.frequency.setValueAtTime(isHeavy ? 380 : 880, now);
+      filter.frequency.exponentialRampToValueAtTime(isHeavy ? 120 : 280, now + dur);
+
+      const g = this.ctx.createGain();
+      const peak = Math.min(0.22, (isHeavy ? 0.14 : 0.09) * Math.min(1.5, relSpeed / 20));
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(peak, now + dur * 0.38);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      src.connect(filter);
+      filter.connect(g);
+      g.connect(this.masterGain);
+      src.start(now);
+      src.stop(now + dur + 0.03);
+    }
+
+    playOtherHorn(kind = 'car', distanceAtten = 1.0) {
+      if (!this.initialized || !this.enabled || !this.ctx) return;
+      const att = Math.max(0.25, Math.min(1.0, distanceAtten));
+      if (kind === 'rickshaw' || kind === 'bicycle') {
+        this.playRickshawBell();
+        return;
+      }
+      if (kind === 'cng') {
+        this.playTone(540, 0.11, 'sawtooth', 0.055 * att);
+        this.playTone(710, 0.11, 'square', 0.035 * att);
+        setTimeout(() => this.playTone(540, 0.09, 'sawtooth', 0.045 * att), 140);
+      } else if (kind === 'truck' || kind === 'bus') {
+        this.playTone(215, 0.24, 'sawtooth', 0.07 * att);
+        this.playTone(272, 0.24, 'sawtooth', 0.06 * att);
+      } else if (kind === 'bike') {
+        this.playTone(690, 0.08, 'square', 0.045 * att);
+      } else {
+        this.playTone(440, 0.1, 'sawtooth', 0.055 * att);
+        this.playTone(554, 0.1, 'sawtooth', 0.045 * att);
+      }
+    }
+
+    playConductorWhistle() {
+      if (!this.initialized || !this.enabled || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(2480, now);
+      osc.frequency.linearRampToValueAtTime(2720, now + 0.08);
+      osc.frequency.linearRampToValueAtTime(2540, now + 0.22);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.075, now + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.28);
+    }
+
+    playTicketCoin() {
+      if (!this.initialized || !this.enabled || !this.ctx) return;
+      this.playTone(1318.5, 0.07, 'sine', 0.09);
+      setTimeout(() => this.playTone(1760, 0.1, 'sine', 0.08), 55);
     }
 
     playBirdChirp() {

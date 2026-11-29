@@ -3,41 +3,33 @@
 
   function createTrafficOfficerMesh() {
     const g = new THREE.Group();
-    const trousers = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.72, 0.28),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a })
-    );
-    trousers.position.y = 0.36;
-    g.add(trousers);
-
-    // White Bangladeshi Traffic Police shirt + reflective vest
-    const shirt = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.65, 0.28),
-      new THREE.MeshStandardMaterial({ color: 0xf8fafc })
-    );
-    shirt.position.y = 1.02;
-    g.add(shirt);
-
-    const vest = new THREE.Mesh(
-      new THREE.BoxGeometry(0.48, 0.38, 0.3),
-      new THREE.MeshStandardMaterial({ color: 0x84cc16 })
-    );
-    vest.position.y = 0.98;
-    g.add(vest);
-
-    const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.18, 8, 8),
-      new THREE.MeshStandardMaterial({ color: 0x8d5524 })
-    );
-    head.position.y = 1.52;
-    g.add(head);
-
-    const cap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.2, 0.2, 0.14, 8),
-      new THREE.MeshStandardMaterial({ color: 0x1e3a8a })
-    );
-    cap.position.y = 1.68;
-    g.add(cap);
+    if (global.BDHumanFactory) {
+      const officer = global.BDHumanFactory.createStandingHuman(0, { role: 'police' });
+      if (officer.userData.armR) {
+        officer.userData.armR.rotation.x = -1.35;
+        if (officer.userData.forearmR) officer.userData.forearmR.rotation.x = -0.35;
+      }
+      g.add(officer);
+    } else {
+      const trousers = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.72, 0.28),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a })
+      );
+      trousers.position.y = 0.36;
+      g.add(trousers);
+      const shirt = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.65, 0.28),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc })
+      );
+      shirt.position.y = 1.02;
+      g.add(shirt);
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18, 8, 8),
+        new THREE.MeshStandardMaterial({ color: 0x8d5524 })
+      );
+      head.position.y = 1.52;
+      g.add(head);
+    }
 
     const signTex = global.BDTextures.createSignTexture('#1e3a8a', '#ffffff', '#fbbf24', 'পুলিশ চেকপোস্ট', 'SPEED LIMIT 60');
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.35), new THREE.MeshBasicMaterial({ map: signTex }));

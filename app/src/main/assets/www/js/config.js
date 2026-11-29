@@ -537,6 +537,7 @@
         weatherEffects: true,
         fpsLimit: 60,
         soundOn: true,
+        voiceOn: true,
         volume: 80,
         showFps: true,
         sensitivity: 1.0,

@@ -25,7 +25,13 @@
     return group;
   }
 
-  function createSeatedPassenger(shirtHex) {
+  function createSeatedPassenger(shirtHex, index) {
+    if (global.BDHumanFactory) {
+      const h = global.BDHumanFactory.createSeatedHuman(index || 0, { shirtHex });
+      h.rotation.y = Math.PI;
+      h.visible = false;
+      return h;
+    }
     const g = new THREE.Group();
     const torso = new THREE.Mesh(
       new THREE.BoxGeometry(0.34, 0.48, 0.24),
@@ -323,6 +329,20 @@
     driverSeatBack.position.set(0.68, 1.82, -3.72);
     chassisGroup.add(driverSeatBack);
 
+    let driverMesh = null;
+    let helperMesh = null;
+    if (global.BDHumanFactory) {
+      driverMesh = global.BDHumanFactory.createSeatedHuman(0, { role: 'driver' });
+      driverMesh.position.set(0.68, 1.38, -3.93);
+      driverMesh.rotation.y = Math.PI;
+      chassisGroup.add(driverMesh);
+
+      helperMesh = global.BDHumanFactory.createSeatedHuman(2, { role: 'helper' });
+      helperMesh.position.set(-0.56, 1.34, -3.72);
+      helperMesh.rotation.y = Math.PI * 0.86;
+      chassisGroup.add(helperMesh);
+    }
+
     const shirtPalette = [0xe11d48, 0x2563eb, 0x10b981, 0xf59e0b, 0x7c3aed, 0x0d9488, 0xf97316];
     const seatedPassengers = [];
     let seatIdx = 0;
@@ -335,7 +355,7 @@
         const sBack = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.65, 0.1), seatMat);
         sBack.position.set(sx, 1.65, z + 0.16);
         chassisGroup.add(sBack);
-        const paxMesh = createSeatedPassenger(shirtPalette[seatIdx % shirtPalette.length]);
+        const paxMesh = createSeatedPassenger(shirtPalette[seatIdx % shirtPalette.length], seatIdx);
         paxMesh.position.set(sx, 1.38, z - 0.02);
         chassisGroup.add(paxMesh);
         seatedPassengers.push(paxMesh);
@@ -488,10 +508,22 @@
           seatedPassengers[i].visible = i < clamped;
         }
       },
+      setDriverVisible(visible) {
+        if (driverMesh) driverMesh.visible = !!visible;
+      },
       getDoorWorldPosition() {
         const v = new THREE.Vector3(-1.45, 0.6, -4.3);
         root.localToWorld(v);
         return v;
+      },
+      getDoorEntryWaypoints() {
+        const outerStep = new THREE.Vector3(-1.82, 0.0, -4.32);
+        const midStep = new THREE.Vector3(-1.32, 0.56, -4.28);
+        const cabinEntry = new THREE.Vector3(-0.72, 1.16, -4.18);
+        root.localToWorld(outerStep);
+        root.localToWorld(midStep);
+        root.localToWorld(cabinEntry);
+        return { outerStep, midStep, cabinEntry };
       },
       setReflectionQuality(quality) {
         if (quality === 'low') {
@@ -518,6 +550,40 @@
         chassisGroup.position.y = state.suspBounce;
         chassisGroup.rotation.x = state.suspPitch;
         chassisGroup.rotation.z = state.suspRoll;
+
+        if (driverMesh && driverMesh.visible && driverMesh.userData) {
+          if (driverMesh.userData.head) {
+            driverMesh.userData.head.rotation.y = state.steerAngle * 0.35 + Math.sin(elapsed * 0.6) * 0.04;
+          }
+          if (driverMesh.userData.armL) {
+            driverMesh.userData.armL.rotation.z = -0.14 - state.steerAngle * 0.35;
+          }
+          if (driverMesh.userData.armR) {
+            driverMesh.userData.armR.rotation.z = 0.14 - state.steerAngle * 0.35;
+          }
+        }
+        if (helperMesh && helperMesh.userData) {
+          if (helperMesh.userData.head) {
+            helperMesh.userData.head.rotation.y = state.doorOpen
+              ? -0.45 + Math.sin(elapsed * 1.4) * 0.18
+              : Math.sin(elapsed * 0.7 + 1.2) * 0.18;
+            helperMesh.userData.head.rotation.x = state.doorOpen ? 0.12 : Math.sin(elapsed * 0.9) * 0.04;
+          }
+          if (helperMesh.userData.armR) {
+            helperMesh.userData.armR.rotation.x = state.doorOpen
+              ? -0.95 + Math.sin(elapsed * 3.8) * 0.22
+              : -0.42;
+          }
+        }
+        for (let i = 0; i < seatedPassengers.length; i++) {
+          const sp = seatedPassengers[i];
+          if (!sp.visible) continue;
+          if (global.BDHumanFactory && global.BDHumanFactory.animateSeatedIdle) {
+            global.BDHumanFactory.animateSeatedIdle(sp, elapsed, i, state.suspBounce);
+          } else if (sp.userData && sp.userData.head) {
+            sp.userData.head.rotation.y = Math.sin(elapsed * 0.55 + i * 1.1) * 0.12;
+          }
+        }
 
         const targetDoor = state.doorOpen ? 1 : 0;
         doorAnim += (targetDoor - doorAnim) * Math.min(1, 8 * state.lastDt);
@@ -617,6 +683,11 @@
       },
       dispose() {
         root.traverse((obj) => {
+          let p = obj;
+          while (p) {
+            if (p.userData && p.userData.isSharedHuman) return;
+            p = p.parent;
+          }
           if (obj.geometry) obj.geometry.dispose();
           if (obj.material) {
             const mats = Array.isArray(obj.material) ? obj.material : [obj.material];

@@ -81,6 +81,7 @@
       this._driveBlockHintTime = 0;
 
       this.sound = new global.BDSoundEngine();
+      this.dialogue = new global.BDVoiceDialogue(this.sound);
       this.physics = new global.BDBusPhysics();
       this.mechanics = new global.BDBusMechanics(this.save);
       this.company = new global.BDCompanyManager(this.save, this.mechanics);
@@ -119,6 +120,8 @@
       this.applyTimeOfDay(this.save.settings.timeOfDay);
       this.updateWeatherButton();
       this.sound.setConfig(this.save.settings.soundOn, this.save.settings.volume);
+      this.dialogue.setConfig(this.save.settings.voiceOn !== false, this.save.settings.soundOn, this.save.settings.volume);
+      this.updateVoiceButton();
 
       this.phase5ui = new global.BDPhase5UI(this);
       this.mapNavUI = global.BDMapNavigatorUI ? new global.BDMapNavigatorUI(this) : null;
@@ -503,11 +506,16 @@
 
       this.updateTransButtons();
       this.updatePowerModeButton();
+      this.updateVoiceButton();
       this.updateLightsButton();
       this.updateCamButton();
       this.updateDoorButton();
       this.updateHazardButton();
       this.updateHandbrakeButton();
+      this.updateReverseButton();
+      this.dialogue.lastDoorState = false;
+      this.dialogue.lastStopAnnouncedId = null;
+      this.dialogue.onTripStart(route.nameBn || route.nameEn, true);
       this.showToast(
         route.requiresRefuel
           ? `Refuel Mission: Board passengers, stop at a Fuel Pump to refuel & pay, then finish at ${BANGLADESH_LOCATIONS[route.stops[route.stops.length - 1]].nameEn}!`
@@ -554,11 +562,16 @@
 
       this.updateTransButtons();
       this.updatePowerModeButton();
+      this.updateVoiceButton();
       this.updateLightsButton();
       this.updateCamButton();
       this.updateDoorButton();
       this.updateHazardButton();
       this.updateHandbrakeButton();
+      this.updateReverseButton();
+      this.dialogue.lastDoorState = false;
+      this.dialogue.lastStopAnnouncedId = null;
+      this.dialogue.onTripStart(originLoc.nameBn || originLoc.nameEn, false);
       this.showToast(`Free Drive (${originLoc.nameEn}): Explore 64 Districts, 8 Divisions, real rivers, bridges & highways!`);
     }
 
@@ -591,6 +604,7 @@
       this.toggleCameraTray(false);
       this.sound.stopHorn();
       this.sound.updateEngine(0, 0, false);
+      if (this.dialogue) this.dialogue.stop();
       this.clearInputs();
       this.placeBusAtLocation('dhaka', 'gazipur');
       document.getElementById('hud').classList.add('hidden');
@@ -1077,6 +1091,13 @@
       this.bindSegmented('set-sound', (val) => {
         this.save.settings.soundOn = val === 'on';
         this.sound.setConfig(this.save.settings.soundOn, this.save.settings.volume);
+        this.dialogue.setConfig(this.save.settings.voiceOn !== false, this.save.settings.soundOn, this.save.settings.volume);
+        persistSave(this.save);
+      });
+      this.bindSegmented('set-voice', (val) => {
+        this.save.settings.voiceOn = val === 'on';
+        this.dialogue.setConfig(this.save.settings.voiceOn, this.save.settings.soundOn, this.save.settings.volume);
+        this.updateVoiceButton();
         persistSave(this.save);
       });
       this.bindSegmented('set-fps', (val) => {
@@ -1106,6 +1127,7 @@
         this.save.settings.volume = parseInt(volInput.value, 10);
         document.getElementById('vol-val').textContent = volInput.value;
         this.sound.setConfig(this.save.settings.soundOn, this.save.settings.volume);
+        this.dialogue.setConfig(this.save.settings.voiceOn !== false, this.save.settings.soundOn, this.save.settings.volume);
         persistSave(this.save);
       });
 
@@ -1156,6 +1178,17 @@
       });
 
       // Phase 3 HUD Action Buttons & Interactive Station Modals
+      const voiceBtn = document.getElementById('btn-voice');
+      if (voiceBtn) {
+        voiceBtn.addEventListener('click', () => {
+          this.sound.init();
+          this.save.settings.voiceOn = this.save.settings.voiceOn === false;
+          this.dialogue.setConfig(this.save.settings.voiceOn, this.save.settings.soundOn, this.save.settings.volume);
+          this.updateVoiceButton();
+          persistSave(this.save);
+          this.showToast(this.save.settings.voiceOn ? '🗣️ যাত্রী, ড্রাইভার ও হেলপারের কথা চালু' : '🔇 কথা মিউট করা হয়েছে');
+        });
+      }
       document.getElementById('btn-hazard').addEventListener('click', () => {
         this.sound.init();
         this.physics.hazardOn = !this.physics.hazardOn;
@@ -1386,6 +1419,7 @@
           this.input.horn = true;
           hornBtn.classList.add('pressed');
           this.sound.startHorn();
+          if (this.dialogue) this.dialogue.onHornNearTraffic();
           this.vibrate(25);
         }
       };
@@ -1427,6 +1461,7 @@
         this.updateWeatherButton();
         persistSave(this.save);
         const wp = WEATHER_PRESETS[nextId];
+        if (this.dialogue) this.dialogue.onWeatherShift(nextId);
         this.showToast(`${wp.icon} Weather: ${wp.name}`);
       });
 
@@ -1470,20 +1505,27 @@
         this.sound.init();
         this.physics.shiftUp(this.save.settings.transmission);
         this.sound.playGearShift();
+        this.updateReverseButton();
       });
       document.getElementById('btn-gear-down').addEventListener('click', () => {
         this.sound.init();
         this.physics.shiftDown(this.save.settings.transmission);
         this.sound.playGearShift();
+        this.updateReverseButton();
       });
       document.getElementById('btn-trans-toggle').addEventListener('click', () => {
         this.sound.init();
         this.save.settings.transmission = this.save.settings.transmission === 'auto' ? 'manual' : 'auto';
         this.sound.playGearShift();
         this.updateTransButtons();
+        this.updateReverseButton();
         persistSave(this.save);
         this.showToast(`Transmission: ${this.save.settings.transmission.toUpperCase()}`);
       });
+      const revBtn = document.getElementById('btn-reverse');
+      if (revBtn) {
+        revBtn.addEventListener('click', () => this.toggleReverseGear());
+      }
       const powerBtn = document.getElementById('btn-power-mode');
       if (powerBtn) {
         powerBtn.addEventListener('click', () => this.togglePowerMode());
@@ -1659,6 +1701,20 @@
       this.physics.doorOpen = !this.physics.doorOpen;
       this.sound.playDoorPneumatic();
       this.updateDoorButton();
+      if (this.dialogue) {
+        const stopInfo = this.passengers ? this.passengers.world.busStops.find((s) => Math.hypot(s.x - this.physics.x, s.z - this.physics.z) < 40) : null;
+        const stopBn = stopInfo ? (stopInfo.nameBn || stopInfo.nameEn) : 'স্টপেজ';
+        const nextStopId = this.activeRoute && this.activeRoute.stops ? this.activeRoute.stops[Math.min(this.routeStopIndex + 1, this.activeRoute.stops.length - 1)] : null;
+        const nextLoc = nextStopId && BANGLADESH_LOCATIONS[nextStopId];
+        const stData = stopInfo && this.passengers ? this.passengers.stopStates.get(stopInfo.id) : null;
+        this.dialogue.onDoorChanged(
+          this.physics.doorOpen,
+          stopBn,
+          nextLoc ? (nextLoc.nameBn || nextLoc.nameEn) : stopBn,
+          this.passengers ? this.passengers.onboard.length : 0,
+          stData ? stData.waiting.length : 0
+        );
+      }
     }
 
     updateDoorButton() {
@@ -1807,12 +1863,16 @@
           this.toggleIndicator('right');
         } else if (e.code === 'KeyB') {
           this.togglePowerMode();
+        } else if (e.code === 'KeyR') {
+          this.toggleReverseGear();
         } else if (e.code === 'ShiftLeft' || e.code === 'Equal') {
           this.physics.shiftUp(this.save.settings.transmission);
           this.sound.playGearShift();
+          this.updateReverseButton();
         } else if (e.code === 'ControlLeft' || e.code === 'Minus') {
           this.physics.shiftDown(this.save.settings.transmission);
           this.sound.playGearShift();
+          this.updateReverseButton();
         } else if (e.code === 'Escape') {
           if (this.camTrayOpen) {
             this.toggleCameraTray(false);
@@ -1977,6 +2037,7 @@
       this.physics.powerMode = !this.physics.powerMode;
       this.sound.playGearShift();
       this.updatePowerModeButton();
+      if (this.dialogue) this.dialogue.onPowerMode(this.physics.powerMode);
       this.vibrate(25);
       this.showToast(
         this.physics.powerMode
@@ -1992,6 +2053,44 @@
       if (lbl) lbl.textContent = this.physics.powerMode ? 'PWR+' : 'ECO';
     }
 
+    toggleReverseGear() {
+      this.sound.init();
+      const res = this.physics.toggleReverse(this.save.settings.transmission);
+      if (!res.ok) {
+        this.showToast('⚠️ বাস থামিয়ে তারপর রিভার্স (R) দিন');
+        return;
+      }
+      this.sound.playGearShift();
+      this.updateReverseButton();
+      this.vibrate(20);
+      this.showToast(
+        res.isReverse
+          ? '🔄 Reverse (R) — এখন GAS চাপলে বাস পিছাবে'
+          : '▶️ Drive (D) — সামনে চলার গিয়ার'
+      );
+    }
+
+    updateReverseButton() {
+      const isRev =
+        this.physics.gear === 'R' ||
+        (this.save.settings.transmission === 'auto' && this.physics.autoDriveMode === 'R');
+      const btn = document.getElementById('btn-reverse');
+      if (btn) btn.classList.toggle('active', isRev);
+      const gasBtn = document.getElementById('btn-gas');
+      if (gasBtn) gasBtn.classList.toggle('reverse-mode', isRev);
+      const gasSub = document.getElementById('btn-gas-sub');
+      if (gasSub) gasSub.textContent = isRev ? 'REV ◀' : 'ACCEL';
+    }
+
+    updateVoiceButton() {
+      const btn = document.getElementById('btn-voice');
+      const on = this.save.settings.voiceOn !== false;
+      if (btn) {
+        btn.classList.toggle('active', on);
+        btn.textContent = on ? '🗣️ VOICE' : '🔇 MUTE';
+      }
+    }
+
     togglePause(shouldPause) {
       this.paused = shouldPause;
       this.clearInputs();
@@ -1999,6 +2098,7 @@
       if (shouldPause) {
         this.toggleCameraTray(false);
         this.sound.updateEngine(0, 0, false);
+        if (this.dialogue) this.dialogue.stop();
         const bus = this.getSelectedBusSpec();
         document.getElementById('pause-summary').textContent =
           `${bus.name} • Tickets: +৳${this.passengers.ticketIncome} • Tolls: -৳${this.sessionTollCost} • Fines: -৳${this.sessionFines}`;
@@ -2182,6 +2282,7 @@
       syncSeg('set-weather-mode', s.weatherMode || 'auto');
       syncSeg('set-weather', s.weather);
       syncSeg('set-sound', s.soundOn ? 'on' : 'off');
+      syncSeg('set-voice', s.voiceOn !== false ? 'on' : 'off');
       syncSeg('set-fps', s.showFps ? 'on' : 'off');
       syncSeg('set-fatigue', s.fatigueOn ? 'on' : 'off');
       syncSeg('set-robbery', s.robberyOn ? 'on' : 'off');
@@ -2406,6 +2507,7 @@
 
     updateCamera(dt) {
       if (this.mode === 'menu') {
+        if (this.busRig && this.busRig.setDriverVisible) this.busRig.setDriverVisible(true);
         if (!this._camDrag.active) {
           this.showroomAngle += dt * 0.28;
         }
@@ -2419,6 +2521,9 @@
 
       const cam = CAMERA_MODES[this.cameraModeIndex] || CAMERA_MODES[0];
       const mode = cam.id;
+      if (this.busRig && this.busRig.setDriverVisible) {
+        this.busRig.setDriverVisible(mode !== 'COCKPIT');
+      }
       const spec = this.getSelectedBusSpec();
       const ddBoost = spec && spec.isDoubleDecker ? 1.38 : 0;
 
@@ -2806,6 +2911,7 @@
           : `M${this.physics.gear}`;
       document.getElementById('hud-gear-badge').textContent = gearLabel;
       document.getElementById('hud-gear-big').textContent = gearLabel;
+      this.updateReverseButton();
 
       document.getElementById('hud-rpm').textContent = (this.physics.rpm / 1000).toFixed(1);
       const rpmNorm = stepRes.rpmNormalized;
@@ -3094,7 +3200,7 @@
 
       const rainy = envState.rainIntensity > 0.08;
       if (isDriving) {
-        this.traffic.update(dt, this.physics);
+        this.traffic.update(dt, this.physics, this.sound);
 
         const mechMods = this.mechanics.getPhysicsModifiers(this.save.fuel);
         const stepRes = this.physics.step(
@@ -3149,6 +3255,7 @@
           this.sessionTollCost += paid;
           this.mechanics.logEconomy('expense', `${toll.bridgeName} Toll`, paid);
           this.sound.playTick(true);
+          if (this.dialogue) this.dialogue.onTollPaid(toll.bridgeName);
           this.showToast(`${toll.bridgeName} Toll Paid: -৳ ${paid}`);
         }
 
@@ -3208,10 +3315,13 @@
           (evt, stop, fare, destId) => {
             if (evt === 'board') {
               this.save.taka += fare;
+              if (this.sound && this.sound.playTicketCoin) this.sound.playTicketCoin();
+              if (this.dialogue) this.dialogue.onPassengerBoard(destId, fare);
               const destLoc = destId && BANGLADESH_LOCATIONS[destId];
               const destLabel = destLoc ? (destLoc.nameBn || destLoc.nameEn) : 'গন্তব্য';
               this.showToast(`🎟️ যাত্রী উঠেছে (${destLabel}) +৳${fare}`);
             } else if (evt === 'alight') {
+              if (this.dialogue) this.dialogue.onPassengerAlight(stop);
               const stopLabel = stop ? (stop.nameBn || stop.nameEn) : 'স্টপ';
               this.showToast(`👋 যাত্রী ${stopLabel}-এ নেমেছেন`);
             }
@@ -3225,6 +3335,7 @@
           this.save.taka -= fineAmt;
           this.sessionFines += fineAmt;
           this.mechanics.logEconomy('expense', `Police Fine: ${policeState.fineIssued.reason}`, fineAmt);
+          if (this.dialogue) this.dialogue.onPoliceWarning(policeState.fineIssued.reason);
           this.showToast(`🚨 ${policeState.fineIssued.reason}! Fined -৳ ${fineAmt}`);
           this.vibrate(90);
         }
@@ -3253,14 +3364,43 @@
           windStrength: envState.windStrength,
           surfaceType: surfaceInfo.surface,
           isBrokenRoad: surfaceInfo.isBrokenRoad,
+          isBridge: surfaceInfo.isBridge,
           nearRiver: envState.nearRiver,
-          nearCity: paxState.nearestDist < 95,
+          nearCity: paxState.nearestDist < 110,
           isDark: envState.isDark,
           paxCount: paxState.onboardCount
         });
+        if (this.dialogue) {
+          if (this.physics.doorOpen !== this.dialogue.lastDoorState) {
+            const stopBn = paxState.nearestStop ? (paxState.nearestStop.nameBn || paxState.nearestStop.nameEn) : 'স্টপেজ';
+            const nextStopId = this.activeRoute && this.activeRoute.stops ? this.activeRoute.stops[Math.min(this.routeStopIndex + 1, this.activeRoute.stops.length - 1)] : null;
+            const nextLoc = nextStopId && BANGLADESH_LOCATIONS[nextStopId];
+            this.dialogue.onDoorChanged(
+              this.physics.doorOpen,
+              stopBn,
+              nextLoc ? (nextLoc.nameBn || nextLoc.nameEn) : stopBn,
+              paxState.onboardCount,
+              paxState.waitingCount
+            );
+          }
+          const tgtStopObj = paxState.nearestStop;
+          this.dialogue.update(dt, {
+            isDriving: true,
+            speedKmh: stepRes.speedKmh,
+            gear: this.physics.gear,
+            nearCity: paxState.nearestDist < 110,
+            nearStop: paxState.nearStop,
+            nearestStop: paxState.nearestStop,
+            nearestDist: paxState.nearestDist,
+            alightingCount: paxState.alightingCount,
+            isBridge: surfaceInfo.isBridge,
+            paxCount: paxState.onboardCount,
+            targetStopNameBn: tgtStopObj ? (tgtStopObj.nameBn || tgtStopObj.nameEn) : 'টার্মিনাল'
+          });
+        }
         this.updateMissionAndHUD(stepRes, paxState, policeState, surfaceInfo, eventRes);
       } else if (this.mode === 'menu') {
-        this.traffic.update(dt, null);
+        this.traffic.update(dt, null, null);
         this.sound.updateEnvironmentAudio(dt, {
           isDriving: false,
           rainIntensity: envState.rainIntensity,

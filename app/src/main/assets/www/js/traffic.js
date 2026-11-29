@@ -88,12 +88,25 @@
       );
       hood.position.set(0, 1.38, 0.56);
       g.add(hood);
-      const rider = new THREE.Mesh(
-        new THREE.BoxGeometry(0.42, 0.85, 0.35),
-        new THREE.MeshStandardMaterial({ color: 0xf59e0b })
-      );
-      rider.position.set(0, 1.05, -0.55);
-      g.add(rider);
+      if (global.BDHumanFactory) {
+        const puller = global.BDHumanFactory.createSeatedHuman(variantIdx, { role: 'rickshaw' });
+        puller.position.set(0, 0.88, -0.45);
+        puller.rotation.y = Math.PI;
+        g.add(puller);
+        if (variantIdx % 2 === 0) {
+          const pax = global.BDHumanFactory.createSeatedHuman(variantIdx + 4);
+          pax.position.set(0, 0.94, 0.44);
+          pax.rotation.y = Math.PI;
+          g.add(pax);
+        }
+      } else {
+        const rider = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 0.85, 0.35),
+          new THREE.MeshStandardMaterial({ color: 0xf59e0b })
+        );
+        rider.position.set(0, 1.05, -0.55);
+        g.add(rider);
+      }
       addWheel(g, 0, 0.28, -0.82, SHARED.smallWheelGeo);
       addWheel(g, -0.62, 0.28, 0.55, SHARED.smallWheelGeo);
       addWheel(g, 0.62, 0.28, 0.55, SHARED.smallWheelGeo);
@@ -107,12 +120,19 @@
       );
       frame.position.y = 0.55;
       g.add(frame);
-      const rider = new THREE.Mesh(
-        new THREE.BoxGeometry(0.4, 0.85, 0.32),
-        new THREE.MeshStandardMaterial({ color: 0xf8fafc })
-      );
-      rider.position.set(0, 1.18, 0.05);
-      g.add(rider);
+      if (global.BDHumanFactory) {
+        const rider = global.BDHumanFactory.createSeatedHuman(variantIdx + 2, { role: 'biker' });
+        rider.position.set(0, 0.9, 0.06);
+        rider.rotation.y = Math.PI;
+        g.add(rider);
+      } else {
+        const rider = new THREE.Mesh(
+          new THREE.BoxGeometry(0.4, 0.85, 0.32),
+          new THREE.MeshStandardMaterial({ color: 0xf8fafc })
+        );
+        rider.position.set(0, 1.18, 0.05);
+        g.add(rider);
+      }
       addWheel(g, 0, 0.28, -0.62, SHARED.smallWheelGeo);
       addWheel(g, 0, 0.28, 0.62, SHARED.smallWheelGeo);
       return { mesh: g, radius: 1.0, baseSpeed: 4.6 };
@@ -126,18 +146,25 @@
       );
       frame.position.y = 0.56;
       g.add(frame);
-      const rider = new THREE.Mesh(
-        new THREE.BoxGeometry(0.46, 0.84, 0.42),
-        new THREE.MeshStandardMaterial({ color: 0x1e293b })
-      );
-      rider.position.set(0, 1.18, 0.12);
-      g.add(rider);
-      const helmet = new THREE.Mesh(
-        new THREE.SphereGeometry(0.19, 6, 6),
-        SHARED.chromeMat
-      );
-      helmet.position.set(0, 1.72, 0.05);
-      g.add(helmet);
+      if (global.BDHumanFactory) {
+        const rider = global.BDHumanFactory.createSeatedHuman(variantIdx, { role: 'biker' });
+        rider.position.set(0, 0.92, 0.14);
+        rider.rotation.y = Math.PI;
+        g.add(rider);
+      } else {
+        const rider = new THREE.Mesh(
+          new THREE.BoxGeometry(0.46, 0.84, 0.42),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b })
+        );
+        rider.position.set(0, 1.18, 0.12);
+        g.add(rider);
+        const helmet = new THREE.Mesh(
+          new THREE.SphereGeometry(0.19, 6, 6),
+          SHARED.chromeMat
+        );
+        helmet.position.set(0, 1.72, 0.05);
+        g.add(helmet);
+      }
       const hl = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.08), SHARED.headLightMat);
       hl.position.set(0, 0.82, -0.9);
       const tl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.08), SHARED.tailLightMat);
@@ -283,6 +310,7 @@
         'car', 'rickshaw', 'cng', 'car'
       ];
       this.nodeEdgesMap = new Map();
+      this._globalHornCooldown = 2.0;
       this.buildAdjacency();
       this.spawnAll(40);
     }
@@ -478,10 +506,12 @@
       }
     }
 
-    update(dt, playerBus) {
+    update(dt, playerBus, sound) {
       const clampedDt = Math.min(dt, 0.05);
       const edges = this.world.roadEdges;
       if (!edges || !edges.length) return;
+
+      if (this._globalHornCooldown > 0) this._globalHornCooldown -= clampedDt;
 
       const refX = playerBus ? playerBus.x : 0;
       const refZ = playerBus ? playerBus.z : 0;
@@ -489,6 +519,8 @@
 
       for (let i = 0; i < this.activeCount && i < this.vehicles.length; i++) {
         const v = this.vehicles[i];
+        if (v._passCooldown > 0) v._passCooldown -= clampedDt;
+        if (v._hornCooldown > 0) v._hornCooldown -= clampedDt;
         let edge = edges[v.edgeIndex];
         let targetSpeed = v.baseSpeed;
         let blockedBySlow = false;
@@ -603,7 +635,31 @@
           }
           const ndx = v.x - refX;
           const ndz = v.z - refZ;
-          v.mesh.visible = ndx * ndx + ndz * ndz < 600 * 600;
+          const distSq = ndx * ndx + ndz * ndz;
+          v.mesh.visible = distSq < 600 * 600;
+
+          // Realistic street traffic pass-by sound & horns near the player bus
+          if (sound && v.mesh.visible) {
+            if (distSq < 18 * 18 && (v._passCooldown || 0) <= 0) {
+              const relSpd = Math.abs(v.currentSpeed) + Math.abs(playerBus.speedMs || 0);
+              if (relSpd > 8 && sound.playTrafficPassBy) {
+                sound.playTrafficPassBy(relSpd, v.kind);
+                v._passCooldown = 3.4;
+              }
+            }
+            if (
+              distSq < 58 * 58 &&
+              this._globalHornCooldown <= 0 &&
+              (v._hornCooldown || 0) <= 0 &&
+              (v.overtakeTimer > 1.5 || blockedBySlow || Math.random() < 0.008)
+            ) {
+              const dist = Math.sqrt(distSq);
+              const att = Math.max(0.25, 1 - dist / 62);
+              if (sound.playOtherHorn) sound.playOtherHorn(v.kind, att);
+              v._hornCooldown = 7.5;
+              this._globalHornCooldown = 3.6;
+            }
+          }
         } else {
           const ndx = v.x - refX;
           const ndz = v.z - refZ;

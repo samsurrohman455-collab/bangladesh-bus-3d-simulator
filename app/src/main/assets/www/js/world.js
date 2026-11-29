@@ -750,6 +750,18 @@
       );
       tarp.position.set(-4.4 + i * 4.4, 2.7, 0.3);
       g.add(tarp);
+
+      if (global.BDHumanFactory) {
+        const vendor = global.BDHumanFactory.createStandingHuman(i + 3, { role: 'worker' });
+        vendor.position.set(-4.4 + i * 4.4, 0, 2.05);
+        g.add(vendor);
+        if (i !== 1) {
+          const shopper = global.BDHumanFactory.createStandingHuman(i * 3 + 1);
+          shopper.position.set(-4.1 + i * 4.6, 0, 3.3);
+          shopper.rotation.y = Math.PI + (i === 0 ? 0.3 : -0.3);
+          g.add(shopper);
+        }
+      }
     }
     const mTex = global.BDTextures.createSignTexture('#065f46', '#fbbf24', '#ffffff', labelBn || 'কাঁচা বাজার', 'LOCAL MARKET');
     const mSign = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 1.3), new THREE.MeshBasicMaterial({ map: mTex }));
@@ -1005,6 +1017,13 @@
     signB.rotation.y = Math.PI;
     signB.position.z = -2.65;
     g.add(signB);
+
+    if (global.BDHumanFactory) {
+      const tollGuard = global.BDHumanFactory.createStandingHuman(1, { role: 'attendant' });
+      tollGuard.position.set(-6.9, 0, 1.6);
+      tollGuard.rotation.y = Math.PI * 0.25;
+      g.add(tollGuard);
+    }
 
     return { group: g, armPivot };
   }
@@ -1590,16 +1609,22 @@
       priceSign.position.set(0, 5.15, 0);
       pumpGroup.add(priceSign);
 
-      const att = new THREE.Group();
-      const legs = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.68, 0.22), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
-      legs.position.y = 0.34;
-      const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.58, 0.26), new THREE.MeshStandardMaterial({ color: 0xf59e0b }));
-      shirt.position.y = 0.96;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), new THREE.MeshStandardMaterial({ color: 0x8d5524 }));
-      head.position.y = 1.4;
-      att.add(legs, shirt, head);
-      att.position.set(0, 0, 1.15);
-      pumpGroup.add(att);
+      if (global.BDHumanFactory) {
+        const att = global.BDHumanFactory.createStandingHuman(0, { role: 'attendant' });
+        att.position.set(0, 0, 1.15);
+        pumpGroup.add(att);
+      } else {
+        const att = new THREE.Group();
+        const legs = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.68, 0.22), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+        legs.position.y = 0.34;
+        const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.58, 0.26), new THREE.MeshStandardMaterial({ color: 0xf59e0b }));
+        shirt.position.y = 0.96;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), new THREE.MeshStandardMaterial({ color: 0x8d5524 }));
+        head.position.y = 1.4;
+        att.add(legs, shirt, head);
+        att.position.set(0, 0, 1.15);
+        pumpGroup.add(att);
+      }
 
       return pumpGroup;
     }
