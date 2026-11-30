@@ -1231,6 +1231,9 @@
       this.bindSegmented('set-weather-fx', (val) => {
         this.save.settings.weatherEffects = val === 'on';
         this.applyDetailedGraphics();
+        if (this.sound && this.sound.setWeatherSettings) {
+          this.sound.setWeatherSettings(this.save.settings);
+        }
         persistSave(this.save);
       });
       const drawDistInput = document.getElementById('set-draw-dist');
@@ -1265,6 +1268,9 @@
         this.save.settings.weather = val;
         this.applyAtmosphere();
         this.updateWeatherButton();
+        if (this.sound && this.sound.setWeatherSettings) {
+          this.sound.setWeatherSettings(this.save.settings);
+        }
         persistSave(this.save);
       });
       this.bindSegmented('set-sound', (val) => {
@@ -3830,6 +3836,9 @@
           isDriving: true,
           speedKmh: stepRes.speedKmh,
           isBraking: this.physics.isBraking,
+          weatherId: envState.weatherId,
+          weatherEffects: this.save.settings.weatherEffects !== false,
+          volume: this.save.settings.volume,
           rainIntensity: envState.rainIntensity,
           windStrength: envState.windStrength,
           surfaceType: surfaceInfo.surface,
@@ -3873,6 +3882,9 @@
         this.traffic.update(dt, null, null, trafficLightsOn);
         this.sound.updateEnvironmentAudio(dt, {
           isDriving: false,
+          weatherId: envState.weatherId,
+          weatherEffects: this.save.settings.weatherEffects !== false,
+          volume: this.save.settings.volume,
           rainIntensity: envState.rainIntensity,
           windStrength: envState.windStrength,
           nearRiver: envState.nearRiver

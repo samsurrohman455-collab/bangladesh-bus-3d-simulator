@@ -14,6 +14,14 @@
       this.noiseBuffer = null;
       this.rainGain = null;
       this.rainFilter = null;
+      this.weatherMasterGain = null;
+      this.heavyRainRoofFilter = null;
+      this.heavyRainRoofGain = null;
+      this.heavyRainWashFilter = null;
+      this.heavyRainWashGain = null;
+      this.stormRumbleFilter = null;
+      this.stormRumbleGain = null;
+      this.stormNoiseBuffer = null;
       this.windGain = null;
       this.tireGain = null;
       this.tireFilter = null;
@@ -30,6 +38,15 @@
       this.hornType = 'air';
       this.enabled = true;
       this.volume = 0.8;
+      this.settingsVolumeFactor = 0.8;
+      this.weatherId = 'sunny';
+      this.weatherEffectsEnabled = true;
+      this.weatherIntensitySetting = null;
+      this.weatherLayerIntensity = 0;
+      this.weatherThunderTimer = 4.5;
+      this._lastThunderAt = -10;
+      this._prevStormAudioActive = false;
+      this._prevAudioWeatherId = 'sunny';
       this.initialized = false;
       this.horning = false;
       this.ambienceTimer = 1.5;
@@ -128,6 +145,52 @@
         this.rainFilter = rainCh.filter;
         this.rainGain = rainCh.gain;
 
+        // 3b. Dynamic Heavy Rain & Thunderstorm Audio Layer (pink-weighted storm buffer + dedicated bus)
+        const stormBufLen = Math.floor(this.ctx.sampleRate * 2.0);
+        this.stormNoiseBuffer = this.ctx.createBuffer(1, stormBufLen, this.ctx.sampleRate);
+        const stormData = this.stormNoiseBuffer.getChannelData(0);
+        let b0 = 0, b1 = 0, b2 = 0;
+        for (let i = 0; i < stormBufLen; i++) {
+          const white = Math.random() * 2 - 1;
+          b0 = 0.99765 * b0 + white * 0.099046;
+          b1 = 0.96300 * b1 + white * 0.2965164;
+          b2 = 0.57000 * b2 + white * 1.0526913;
+          stormData[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.1848) * 0.18));
+        }
+
+        this.weatherMasterGain = this.ctx.createGain();
+        this.weatherMasterGain.gain.value = 0.0001;
+        this.weatherMasterGain.connect(this.masterGain);
+
+        const makeWeatherNoise = (filterType, freq, q) => {
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.stormNoiseBuffer;
+          src.loop = true;
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = filterType;
+          filter.frequency.value = freq;
+          if (q) filter.Q.value = q;
+          const gain = this.ctx.createGain();
+          gain.gain.value = 0.0001;
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.weatherMasterGain);
+          src.start();
+          return { filter, gain };
+        };
+
+        const roofRainCh = makeWeatherNoise('bandpass', 780, 0.72);
+        this.heavyRainRoofFilter = roofRainCh.filter;
+        this.heavyRainRoofGain = roofRainCh.gain;
+
+        const washRainCh = makeWeatherNoise('bandpass', 2850, 0.55);
+        this.heavyRainWashFilter = washRainCh.filter;
+        this.heavyRainWashGain = washRainCh.gain;
+
+        const stormRumbleCh = makeWeatherNoise('lowpass', 115, 0.85);
+        this.stormRumbleFilter = stormRumbleCh.filter;
+        this.stormRumbleGain = stormRumbleCh.gain;
+
         const windCh = makeLoopNoise('lowpass', 380, 0.7);
         this.windGain = windCh.gain;
 
@@ -159,13 +222,159 @@
 
     setConfig(enabled, volumePct) {
       this.enabled = !!enabled;
-      this.volume = Math.max(0, Math.min(1, (volumePct ?? 80) / 100));
+      const clampedVol = Math.max(0, Math.min(1, (volumePct ?? 80) / 100));
+      this.volume = clampedVol;
+      this.settingsVolumeFactor = clampedVol;
       if (this.masterGain && this.ctx) {
         this.masterGain.gain.setTargetAtTime(
           this.enabled ? this.volume * 0.45 : 0,
           this.ctx.currentTime,
           0.05
         );
+      }
+      if (this.weatherMasterGain && this.ctx && !this.enabled) {
+        this.weatherMasterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
+      }
+    }
+
+    _normalizeVolumeSetting(val) {
+      if (typeof val !== 'number' || !Number.isFinite(val)) return this.settingsVolumeFactor;
+      return val > 1 ? Math.max(0, Math.min(1, val / 100)) : Math.max(0, Math.min(1, val));
+    }
+
+    _normalizeIntensitySetting(val) {
+      if (typeof val !== 'number' || !Number.isFinite(val)) return null;
+      return val > 1 ? Math.max(0, Math.min(1, val / 100)) : Math.max(0, Math.min(1, val));
+    }
+
+    setWeatherSettings(settings) {
+      if (!settings || typeof settings !== 'object') return;
+      if (typeof settings.weather === 'string' && settings.weather) {
+        this.weatherId = settings.weather;
+      } else if (typeof settings.weatherId === 'string' && settings.weatherId) {
+        this.weatherId = settings.weatherId;
+      }
+      if (typeof settings.weatherEffects === 'boolean') {
+        this.weatherEffectsEnabled = settings.weatherEffects;
+      }
+      if (typeof settings.soundOn === 'boolean' && settings.soundOn !== this.enabled) {
+        this.setConfig(settings.soundOn, typeof settings.volume === 'number' ? settings.volume : this.volume * 100);
+      } else if (typeof settings.volume === 'number') {
+        const nextVolPct = settings.volume > 1 ? settings.volume : settings.volume * 100;
+        if (Math.abs(nextVolPct / 100 - this.volume) > 0.005) {
+          this.setConfig(this.enabled, nextVolPct);
+        }
+      }
+      if (typeof settings.weatherIntensity === 'number') {
+        this.weatherIntensitySetting = this._normalizeIntensitySetting(settings.weatherIntensity);
+      } else if (typeof settings.intensity === 'number') {
+        this.weatherIntensitySetting = this._normalizeIntensitySetting(settings.intensity);
+      }
+    }
+
+    updateWeatherAudio(dt, ctx = {}) {
+      if (ctx && typeof ctx === 'object') {
+        if (typeof ctx.weatherId === 'string' && ctx.weatherId) {
+          this.weatherId = ctx.weatherId;
+        } else if (typeof ctx.weather === 'string' && ctx.weather) {
+          this.weatherId = ctx.weather;
+        }
+        if (typeof ctx.weatherEffects === 'boolean') {
+          this.weatherEffectsEnabled = ctx.weatherEffects;
+        }
+        if (typeof ctx.volume === 'number') {
+          const nextVol = this._normalizeVolumeSetting(ctx.volume);
+          if (Math.abs(nextVol - this.volume) > 0.005) {
+            this.setConfig(this.enabled, nextVol * 100);
+          }
+        }
+      }
+
+      // Resolve weather trigger ('heavy_rain' or 'thunderstorm'), with rainIntensity fallback if caller omitted weatherId
+      let activeWeather = this.weatherId;
+      if ((!ctx.weatherId && !ctx.weather && (!activeWeather || activeWeather === 'sunny')) && typeof ctx.rainIntensity === 'number') {
+        if (ctx.rainIntensity >= 0.94) activeWeather = 'thunderstorm';
+        else if (ctx.rainIntensity >= 0.80) activeWeather = 'heavy_rain';
+      }
+
+      const isThunderstorm = activeWeather === 'thunderstorm';
+      const isHeavyRain = activeWeather === 'heavy_rain';
+      const weatherAudioTriggered = isHeavyRain || isThunderstorm;
+      const fxAllowed = this.enabled && this.weatherEffectsEnabled;
+
+      const explicitIntensity = this._normalizeIntensitySetting(
+        ctx.weatherIntensity ?? ctx.intensity ?? this.weatherIntensitySetting
+      );
+      const basePresetIntensity = isThunderstorm ? 1.0 : isHeavyRain ? 0.84 : 0;
+      const interpolatedRain = typeof ctx.rainIntensity === 'number'
+        ? Math.max(0, Math.min(1, ctx.rainIntensity))
+        : basePresetIntensity;
+      const intensityScalar = explicitIntensity !== null
+        ? explicitIntensity
+        : (0.4 + 0.6 * this.settingsVolumeFactor);
+      const layerStrength = weatherAudioTriggered && fxAllowed
+        ? Math.max(0, Math.min(1.25, Math.max(basePresetIntensity * 0.65, interpolatedRain) * intensityScalar))
+        : 0;
+
+      this.weatherLayerIntensity = layerStrength;
+
+      if (!this.initialized || !this.ctx || !this.weatherMasterGain) return;
+
+      const now = this.ctx.currentTime;
+      const drivingScale = ctx.isDriving === false ? 0.45 : 1.0;
+      const windAmt = Math.max(0, Math.min(1, ctx.windStrength || (isThunderstorm ? 0.95 : 0.65)));
+
+      if (!weatherAudioTriggered || !fxAllowed || layerStrength <= 0.01) {
+        this.weatherMasterGain.gain.setTargetAtTime(0.0001, now, 0.22);
+        if (this.heavyRainRoofGain) this.heavyRainRoofGain.gain.setTargetAtTime(0.0001, now, 0.22);
+        if (this.heavyRainWashGain) this.heavyRainWashGain.gain.setTargetAtTime(0.0001, now, 0.22);
+        if (this.stormRumbleGain) this.stormRumbleGain.gain.setTargetAtTime(0.0001, now, 0.25);
+        this._prevStormAudioActive = false;
+        this._prevAudioWeatherId = activeWeather;
+        return;
+      }
+
+      // Smoothly activate heavy rain / thunderstorm environmental audio bus
+      this.weatherMasterGain.gain.setTargetAtTime(Math.min(1.0, (0.35 + 0.65 * layerStrength) * drivingScale), now, 0.25);
+
+      if (this.heavyRainRoofFilter && this.heavyRainRoofGain) {
+        this.heavyRainRoofFilter.frequency.setTargetAtTime(680 + layerStrength * 260 + windAmt * 140, now, 0.2);
+        this.heavyRainRoofGain.gain.setTargetAtTime(0.11 + layerStrength * 0.14, now, 0.2);
+      }
+
+      if (this.heavyRainWashFilter && this.heavyRainWashGain) {
+        this.heavyRainWashFilter.frequency.setTargetAtTime(2400 + windAmt * 950, now, 0.2);
+        this.heavyRainWashGain.gain.setTargetAtTime(0.065 + layerStrength * 0.095, now, 0.2);
+      }
+
+      if (this.stormRumbleFilter && this.stormRumbleGain) {
+        const rumbleBase = isThunderstorm ? 0.13 : 0.055;
+        this.stormRumbleFilter.frequency.setTargetAtTime(isThunderstorm ? 128 : 98, now, 0.25);
+        this.stormRumbleGain.gain.setTargetAtTime(rumbleBase * (0.45 + 0.55 * layerStrength), now, 0.25);
+      }
+
+      // Autonomous dynamic thunder triggers when weather is 'thunderstorm' or 'heavy_rain'
+      if (!this._prevStormAudioActive) {
+        this._prevStormAudioActive = true;
+        this.weatherThunderTimer = isThunderstorm ? 1.2 + Math.random() * 1.8 : 4.5 + Math.random() * 4.5;
+      } else if (isThunderstorm && this._prevAudioWeatherId !== 'thunderstorm') {
+        this.weatherThunderTimer = Math.min(this.weatherThunderTimer, 1.2 + Math.random() * 1.8);
+      }
+      this._prevAudioWeatherId = activeWeather;
+
+      const safeDt = typeof dt === 'number' && dt > 0 ? Math.min(0.25, dt) : 0;
+      if (safeDt > 0 && ctx.isDriving !== false) {
+        this.weatherThunderTimer -= safeDt;
+        if (this.weatherThunderTimer <= 0) {
+          this.weatherThunderTimer = isThunderstorm
+            ? 6.5 + Math.random() * 8.5
+            : 14.0 + Math.random() * 10.0;
+          if (now - this._lastThunderAt >= 4.2) {
+            const thunderStrength = (isThunderstorm ? 0.78 + Math.random() * 0.3 : 0.34 + Math.random() * 0.22)
+              * Math.max(0.25, Math.min(1.15, intensityScalar));
+            this.playThunder(thunderStrength);
+          }
+        }
       }
     }
 
@@ -192,15 +401,16 @@
     }
 
     updateEnvironmentAudio(dt, ctx) {
+      this.updateWeatherAudio(dt, ctx || {});
       if (!this.initialized || !this.ctx || !this.enabled) return;
       const now = this.ctx.currentTime;
       const active = !!ctx.isDriving;
 
-      // Rain patter on vehicle body
+      // Rain patter on vehicle body (baseline light/medium rain)
       const rainAmt = active ? (ctx.rainIntensity || 0) : (ctx.rainIntensity || 0) * 0.35;
       if (this.rainGain && this.rainFilter) {
         this.rainFilter.frequency.setTargetAtTime(1100 + rainAmt * 950, now, 0.15);
-        this.rainGain.gain.setTargetAtTime(rainAmt * 0.14, now, 0.15);
+        this.rainGain.gain.setTargetAtTime(rainAmt * 0.14 * (0.4 + 0.6 * this.settingsVolumeFactor), now, 0.15);
       }
 
       // Wind rush noise (speed + storm wind)
@@ -419,23 +629,68 @@
 
     playThunder(intensity = 0.9) {
       this.init();
-      if (!this.initialized || !this.enabled || !this.ctx || !this.noiseBuffer) return;
+      if (!this.initialized || !this.enabled || !this.weatherEffectsEnabled || !this.ctx || !this.noiseBuffer) return;
       const now = this.ctx.currentTime;
+      if (now - this._lastThunderAt < 0.75) return;
+      this._lastThunderAt = now;
+
+      const settingScalar = this.weatherIntensitySetting !== null
+        ? this.weatherIntensitySetting
+        : (0.35 + 0.65 * this.settingsVolumeFactor);
+      const scaledIntensity = Math.max(0.12, Math.min(1.25, intensity * settingScalar));
+
+      // 1. Sharp atmospheric crack for nearby thunderstorm strikes
+      if (scaledIntensity >= 0.52) {
+        const crackSrc = this.ctx.createBufferSource();
+        crackSrc.buffer = this.noiseBuffer;
+        const crackFilter = this.ctx.createBiquadFilter();
+        crackFilter.type = 'bandpass';
+        crackFilter.Q.value = 0.9;
+        crackFilter.frequency.setValueAtTime(520, now);
+        crackFilter.frequency.exponentialRampToValueAtTime(140, now + 0.45);
+        const crackGain = this.ctx.createGain();
+        crackGain.gain.setValueAtTime(0.001, now);
+        crackGain.gain.linearRampToValueAtTime(0.22 * scaledIntensity, now + 0.025);
+        crackGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.52);
+        crackSrc.connect(crackFilter);
+        crackFilter.connect(crackGain);
+        crackGain.connect(this.masterGain);
+        crackSrc.start(now);
+        crackSrc.stop(now + 0.56);
+      }
+
+      // 2. Deep rolling thunder tail
+      const rumbleBuf = this.stormNoiseBuffer || this.noiseBuffer;
       const src = this.ctx.createBufferSource();
-      src.buffer = this.noiseBuffer;
+      src.buffer = rumbleBuf;
+      src.loop = true;
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(220, now);
-      filter.frequency.exponentialRampToValueAtTime(55, now + 1.35);
+      filter.frequency.setValueAtTime(240 + scaledIntensity * 70, now);
+      filter.frequency.exponentialRampToValueAtTime(48, now + 2.35);
       const g = this.ctx.createGain();
       g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(0.36 * intensity, now + 0.08);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 1.45);
+      g.gain.linearRampToValueAtTime(0.42 * scaledIntensity, now + 0.11);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 2.45);
       src.connect(filter);
       filter.connect(g);
       g.connect(this.masterGain);
       src.start(now);
-      src.stop(now + 1.48);
+      src.stop(now + 2.5);
+
+      // 3. Sub-bass pressure wave
+      const subOsc = this.ctx.createOscillator();
+      subOsc.type = 'triangle';
+      subOsc.frequency.setValueAtTime(58, now);
+      subOsc.frequency.exponentialRampToValueAtTime(32, now + 1.15);
+      const subGain = this.ctx.createGain();
+      subGain.gain.setValueAtTime(0.001, now);
+      subGain.gain.linearRampToValueAtTime(0.14 * scaledIntensity, now + 0.06);
+      subGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.25);
+      subOsc.connect(subGain);
+      subGain.connect(this.masterGain);
+      subOsc.start(now);
+      subOsc.stop(now + 1.3);
     }
 
     startHorn(overrideType) {
