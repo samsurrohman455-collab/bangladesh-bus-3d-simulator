@@ -100,6 +100,15 @@
 
       this.softParticleTex = createSoftGlowTexture();
 
+      this.screenRainAlpha = 0;
+      this.screenFogAlpha = 0;
+      this._lastScreenRainAlpha = -1;
+      this._lastScreenFogAlpha = -1;
+      this._lastRainTilt = null;
+      this.screenFxEl = null;
+      this.screenRainEl = null;
+      this.screenFogEl = null;
+
       this.buildSkyCelestials();
       this.buildCloudPool();
       this.buildHorizonLayer();
@@ -109,6 +118,173 @@
       this.buildDustParticles();
       this.buildTireParticles();
       this.buildSkidMarkPool();
+      this.initScreenWeatherLayer();
+    }
+
+    initScreenWeatherLayer() {
+      if (typeof document === 'undefined' || !document.body || !document.createElement) return;
+      if (this.screenFxEl && this.screenRainEl && this.screenFogEl) return;
+
+      let container = document.getElementById('weather-screen-fx');
+      if (!container) {
+        container = document.createElement('div');
+        container.id = 'weather-screen-fx';
+        container.setAttribute('aria-hidden', 'true');
+        const gradeLayer = document.getElementById('cinematic-grade-layer');
+        if (gradeLayer && gradeLayer.parentNode) {
+          gradeLayer.parentNode.insertBefore(container, gradeLayer.nextSibling);
+        } else {
+          document.body.appendChild(container);
+        }
+      }
+
+      let rainEl = container.querySelector ? container.querySelector('.weather-fx-rain') : null;
+      if (!rainEl) {
+        rainEl = document.createElement('div');
+        rainEl.className = 'weather-fx-layer weather-fx-rain';
+
+        const mistEl = document.createElement('div');
+        mistEl.className = 'weather-rain-mist';
+        rainEl.appendChild(mistEl);
+
+        const streaksA = document.createElement('div');
+        streaksA.className = 'weather-rain-streaks layer-a';
+        rainEl.appendChild(streaksA);
+
+        const streaksB = document.createElement('div');
+        streaksB.className = 'weather-rain-streaks layer-b';
+        rainEl.appendChild(streaksB);
+
+        const dropSpecs = [
+          { left: 6, top: 8, w: 4, h: 9, delay: -0.4, dur: 2.4, alpha: 0.24 },
+          { left: 11, top: 24, w: 3, h: 7, delay: -1.7, dur: 2.9, alpha: 0.20 },
+          { left: 16, top: 68, w: 5, h: 11, delay: -0.9, dur: 2.6, alpha: 0.25 },
+          { left: 8, top: 46, w: 4, h: 8, delay: -2.1, dur: 3.1, alpha: 0.22 },
+          { left: 22, top: 12, w: 3, h: 6, delay: -1.1, dur: 2.5, alpha: 0.19 },
+          { left: 77, top: 10, w: 4, h: 9, delay: -0.6, dur: 2.7, alpha: 0.23 },
+          { left: 84, top: 22, w: 5, h: 11, delay: -2.0, dur: 2.4, alpha: 0.26 },
+          { left: 91, top: 38, w: 4, h: 8, delay: -1.3, dur: 3.0, alpha: 0.21 },
+          { left: 88, top: 64, w: 5, h: 10, delay: -0.2, dur: 2.6, alpha: 0.24 },
+          { left: 94, top: 15, w: 3, h: 7, delay: -1.8, dur: 2.8, alpha: 0.20 },
+          { left: 28, top: 82, w: 4, h: 8, delay: -0.8, dur: 2.9, alpha: 0.18 },
+          { left: 71, top: 80, w: 4, h: 9, delay: -1.5, dur: 2.7, alpha: 0.20 },
+          { left: 4, top: 78, w: 5, h: 11, delay: -2.4, dur: 3.2, alpha: 0.22 },
+          { left: 93, top: 76, w: 4, h: 9, delay: -1.0, dur: 2.5, alpha: 0.23 }
+        ];
+        for (let i = 0; i < dropSpecs.length; i++) {
+          const d = dropSpecs[i];
+          const dropEl = document.createElement('span');
+          dropEl.className = 'weather-rain-drop';
+          dropEl.style.left = `${d.left}%`;
+          dropEl.style.top = `${d.top}%`;
+          dropEl.style.width = `${d.w}px`;
+          dropEl.style.height = `${d.h}px`;
+          dropEl.style.setProperty('--drop-delay', `${d.delay}s`);
+          dropEl.style.setProperty('--drop-dur', `${d.dur}s`);
+          dropEl.style.setProperty('--drop-alpha', String(d.alpha));
+          rainEl.appendChild(dropEl);
+        }
+
+        container.appendChild(rainEl);
+      }
+
+      let fogEl = container.querySelector ? container.querySelector('.weather-fx-fog') : null;
+      if (!fogEl) {
+        fogEl = document.createElement('div');
+        fogEl.className = 'weather-fx-layer weather-fx-fog';
+
+        const veilEl = document.createElement('div');
+        veilEl.className = 'weather-fog-veil';
+        fogEl.appendChild(veilEl);
+
+        const bankA = document.createElement('div');
+        bankA.className = 'weather-fog-bank bank-a';
+        fogEl.appendChild(bankA);
+
+        const bankB = document.createElement('div');
+        bankB.className = 'weather-fog-bank bank-b';
+        fogEl.appendChild(bankB);
+
+        const moteSpecs = [
+          { left: 8, top: 14, size: 150, delay: -2.0, dur: 11.5, alpha: 0.20 },
+          { left: 26, top: 8, size: 130, delay: -5.4, dur: 13.0, alpha: 0.16 },
+          { left: 68, top: 12, size: 165, delay: -3.2, dur: 12.2, alpha: 0.19 },
+          { left: 84, top: 24, size: 145, delay: -7.1, dur: 14.0, alpha: 0.21 },
+          { left: 4, top: 44, size: 140, delay: -1.5, dur: 12.8, alpha: 0.17 },
+          { left: 86, top: 52, size: 155, delay: -4.6, dur: 13.6, alpha: 0.18 },
+          { left: 10, top: 74, size: 170, delay: -6.2, dur: 11.8, alpha: 0.22 },
+          { left: 32, top: 82, size: 135, delay: -2.8, dur: 14.4, alpha: 0.17 },
+          { left: 64, top: 80, size: 160, delay: -8.0, dur: 12.6, alpha: 0.20 },
+          { left: 82, top: 72, size: 175, delay: -3.9, dur: 13.2, alpha: 0.22 },
+          { left: 48, top: 16, size: 120, delay: -6.8, dur: 15.0, alpha: 0.13 },
+          { left: 50, top: 84, size: 140, delay: -4.1, dur: 14.2, alpha: 0.15 }
+        ];
+        for (let i = 0; i < moteSpecs.length; i++) {
+          const m = moteSpecs[i];
+          const moteEl = document.createElement('span');
+          moteEl.className = 'weather-fog-mote';
+          moteEl.style.left = `${m.left}%`;
+          moteEl.style.top = `${m.top}%`;
+          moteEl.style.width = `${m.size}px`;
+          moteEl.style.height = `${Math.round(m.size * 0.72)}px`;
+          moteEl.style.setProperty('--mote-delay', `${m.delay}s`);
+          moteEl.style.setProperty('--mote-dur', `${m.dur}s`);
+          moteEl.style.setProperty('--mote-alpha', String(m.alpha));
+          fogEl.appendChild(moteEl);
+        }
+
+        container.appendChild(fogEl);
+      }
+
+      this.screenFxEl = container;
+      this.screenRainEl = rainEl;
+      this.screenFogEl = fogEl;
+    }
+
+    updateScreenWeatherFx(dt, physics, settings) {
+      if (!this.screenFxEl) {
+        this.initScreenWeatherLayer();
+      }
+      if (!this.screenRainEl || !this.screenFogEl) return;
+
+      const effectsOn = this.effectsEnabled && (!settings || settings.weatherEffects !== false);
+      const activeWeatherId = this.weatherId || (settings && settings.weather) || 'sunny';
+      const targetRainAlpha = effectsOn && activeWeatherId === 'heavy_rain' ? 1.0 : 0.0;
+      const targetFogAlpha = effectsOn && activeWeatherId === 'fog' ? 1.0 : 0.0;
+
+      const fadeStep = effectsOn ? Math.min(1, Math.max(0.01, dt) * 2.4) : 1;
+      this.screenRainAlpha += (targetRainAlpha - this.screenRainAlpha) * fadeStep;
+      this.screenFogAlpha += (targetFogAlpha - this.screenFogAlpha) * fadeStep;
+      if (Math.abs(targetRainAlpha - this.screenRainAlpha) < 0.006) this.screenRainAlpha = targetRainAlpha;
+      if (Math.abs(targetFogAlpha - this.screenFogAlpha) < 0.006) this.screenFogAlpha = targetFogAlpha;
+
+      const rainActive = this.screenRainAlpha > 0.015;
+      if (this.screenRainEl.classList) {
+        this.screenRainEl.classList.toggle('is-active', rainActive);
+      }
+      const qRainAlpha = Math.round(this.screenRainAlpha * 100) / 100;
+      if (qRainAlpha !== this._lastScreenRainAlpha) {
+        this._lastScreenRainAlpha = qRainAlpha;
+        this.screenRainEl.style.setProperty('--fx-rain-alpha', String(qRainAlpha));
+      }
+      if (rainActive) {
+        const speedNorm = physics ? Math.min(1, Math.abs(physics.speedMs || 0) / 36) : 0;
+        const tiltDeg = Math.round(-(9 + (this.windStrength || 0.4) * 5.5 + speedNorm * 4.5));
+        if (tiltDeg !== this._lastRainTilt) {
+          this._lastRainTilt = tiltDeg;
+          this.screenRainEl.style.setProperty('--rain-tilt', `${tiltDeg}deg`);
+        }
+      }
+
+      const fogActive = this.screenFogAlpha > 0.015;
+      if (this.screenFogEl.classList) {
+        this.screenFogEl.classList.toggle('is-active', fogActive);
+      }
+      const qFogAlpha = Math.round(this.screenFogAlpha * 100) / 100;
+      if (qFogAlpha !== this._lastScreenFogAlpha) {
+        this._lastScreenFogAlpha = qFogAlpha;
+        this.screenFogEl.style.setProperty('--fx-fog-alpha', String(qFogAlpha));
+      }
     }
 
     buildSkyCelestials() {
@@ -551,6 +727,10 @@
     }
 
     update(dt, elapsed, physics, settings, surfaceInfo, soundEngine, isDriving) {
+      if (settings && typeof settings.weatherEffects === 'boolean') {
+        this.effectsEnabled = settings.weatherEffects;
+      }
+
       // 1. Advance 24h Day-Night Clock
       if (settings.dayCycleMode === 'auto' && isDriving) {
         this.clockHours = (this.clockHours + dt * 0.055) % 24;
@@ -593,6 +773,8 @@
       } else {
         this.wetSurface = Math.max(0, this.wetSurface - dt * 0.04);
       }
+
+      this.updateScreenWeatherFx(dt, physics, settings);
 
       // 3. Thunderstorm Lightning & Delayed Thunder Sound
       if (targetW.thunder && this.effectsEnabled && isDriving) {
