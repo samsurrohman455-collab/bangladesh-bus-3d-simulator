@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Bangladesh Bus 3D Simulator – Ultimate Edition</title>
-  <link rel="icon" type="image/png" sizes="128x128" href="icons/icon-128.png" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
@@ -436,23 +435,43 @@
           <span class="minimap-tag">MAP ↗</span>
         </button>
         <div id="mission-pill" class="mission-pill">
-          <div class="mission-head-row">
-            <span class="mission-title" id="hud-mode-label">ROUTE MISSION</span>
-            <span id="hud-stop-badge" class="stop-badge hidden">BUS STOP</span>
+          <div class="mission-route-col">
+            <div class="mission-head-row">
+              <span class="mission-title" id="hud-mode-label">ROUTE MISSION</span>
+              <span id="hud-stop-badge" class="stop-badge hidden">STOP</span>
+            </div>
+            <div class="mission-desc" id="hud-objective">Next: Dhaka Terminal (0m)</div>
+            <div id="hud-turn-signal" class="turn-signal-row">
+              <span id="hud-turn-arrow" class="turn-arrow">⬆</span>
+              <span id="hud-turn-label" class="turn-label">সোজা যান</span>
+              <span id="hud-turn-dist" class="turn-dist"></span>
+            </div>
+            <div id="hud-gps-coords" class="hud-gps-coords">23.778°N 90.402°E • Dhaka</div>
+            <div class="mission-sub-row">
+              <span id="hud-route-dist">Dist: 0.0 km</span>
+              <span id="hud-speed-limit">LIMIT 80</span>
+            </div>
+            <div class="mission-prog-track">
+              <div id="hud-mission-progress" class="mission-prog-fill" style="width:0%"></div>
+            </div>
           </div>
-          <div class="mission-desc" id="hud-objective">Next: Dhaka Terminal (0m)</div>
-          <div id="hud-turn-signal" class="turn-signal-row">
-            <span id="hud-turn-arrow" class="turn-arrow">⬆</span>
-            <span id="hud-turn-label" class="turn-label">সোজা যান</span>
-            <span id="hud-turn-dist" class="turn-dist"></span>
-          </div>
-          <div id="hud-gps-coords" class="hud-gps-coords">23.778°N 90.402°E • Dhaka</div>
-          <div class="mission-sub-row">
-            <span id="hud-route-dist">Dist: 0.0 km</span>
-            <span id="hud-speed-limit">LIMIT 80</span>
-          </div>
-          <div class="mission-prog-track">
-            <div id="hud-mission-progress" class="mission-prog-fill" style="width:0%"></div>
+
+          <!-- Integrated Side-by-Side Passenger Boarding & Alighting Column -->
+          <div id="pax-board-card" class="pax-board-card hidden" role="status" aria-live="polite">
+            <div class="pax-card-head">
+              <div class="pax-card-info">
+                <div class="pax-card-title" id="pax-stop-title">🚌 ঢাকা টার্মিনাল</div>
+                <div class="pax-card-sub" id="pax-stop-sub">থামুন ও দরজা খুলুন</div>
+              </div>
+              <button id="btn-pax-door" class="pax-door-btn" type="button" title="দরজা খুলুন/বন্ধ করুন">🚪 খুলুন</button>
+            </div>
+            <div class="pax-card-stats">
+              <span>🧍<b id="pax-wait-cnt">0</b></span>
+              <span>👋<b id="pax-alight-cnt">0</b></span>
+              <span>💺<b id="pax-seat-cnt">0/28</b></span>
+              <span class="pax-fare-chip">🎟️<b id="pax-fare-val">৳180</b></span>
+            </div>
+            <div class="pax-prog-track"><div id="pax-seat-bar" class="pax-prog-fill" style="width:0%"></div></div>
           </div>
         </div>
       </div>
@@ -494,29 +513,38 @@
         </div>
       </div>
 
-      <!-- Top Right: Door, Hazard, Nav Service, Status/Ledger, Emergency, Weather, Indicators, Lights, Camera, Horn -->
-      <div class="hud-top-right-wrap">
+      <!-- Top Right: Separate Driving Buttons + Unified View Camera Hub -->
+      <div id="hud-top-right-wrap" class="hud-top-right-wrap">
         <div class="hud-top-right">
-          <button id="btn-door" class="hud-pill-btn" title="Open/Close Passenger Door">🚪 DOOR</button>
-          <button id="btn-weather" class="hud-pill-btn" title="Toggle Weather">☀️</button>
-          <button id="btn-ind-left" class="hud-pill-btn" title="Left Indicator">◀</button>
-          <button id="btn-ind-right" class="hud-pill-btn" title="Right Indicator">▶</button>
-          <button id="btn-lights" class="hud-pill-btn" title="Headlights">💡</button>
-          <button id="btn-cam" class="hud-pill-btn" title="Switch Camera (C)">🎥 CHASE</button>
-          <button id="btn-cam-tray" class="hud-pill-btn cam-tray-toggle" title="View Cameras (V)">📷 VIEW ▾</button>
-          <button id="btn-horn" class="hud-pill-btn hud-horn-btn" title="Bus Horn (H)">📯 হর্ন</button>
+          <button id="btn-door" class="hud-pill-btn" type="button" title="Open/Close Passenger Door">🚪 DOOR</button>
+          <button id="btn-weather" class="hud-pill-btn" type="button" title="Toggle Weather">☀️</button>
+          <button id="btn-ind-left" class="hud-pill-btn" type="button" title="Left Indicator">◀</button>
+          <button id="btn-ind-right" class="hud-pill-btn" type="button" title="Right Indicator">▶</button>
+          <button id="btn-lights" class="hud-pill-btn" type="button" title="Headlights">💡</button>
+          <button id="btn-cam-tray" class="hud-pill-btn cam-tray-toggle hud-hub-trigger" type="button" title="ভিউ ক্যামেরা (V)" aria-label="ভিউ ক্যামেরা" aria-expanded="false">
+            <span>📷 VIEW</span>
+            <span id="hud-hub-cam-tag" class="hud-hub-tag">🎥 CHASE</span>
+            <span id="hud-hub-caret" class="hud-hub-caret">▾</span>
+          </button>
+          <button id="btn-horn-mode" class="hud-pill-btn hud-horn-btn" type="button" title="হর্ন কেমন হবে বদলান (Air / Pipe / Melody)" aria-label="Switch Horn Sound">
+            <span id="horn-mode-ico">📯</span>
+            <span id="horn-mode-label">AIR</span>
+          </button>
         </div>
         <div class="hud-top-right">
-          <button id="btn-voice" class="hud-pill-btn active" title="Toggle Driver, Helper &amp; Passenger Voices">🗣️ VOICE</button>
-          <button id="btn-hazard" class="hud-pill-btn" title="Hazard Warning Lights">⚠️ HAZ</button>
-          <button id="btn-nav-service" class="hud-pill-btn" title="Navigate Nearest Service Station">🧭 NAV</button>
-          <button id="btn-ledger" class="hud-pill-btn" title="Condition, Insurance &amp; Ledger">📊 STATUS</button>
-          <button id="btn-emergency" class="hud-pill-btn hud-sos-btn" title="Roadside Emergency">🆘 SOS</button>
+          <button id="btn-voice" class="hud-pill-btn active" type="button" title="Toggle Driver, Helper &amp; Passenger Voices">🗣️ VOICE</button>
+          <button id="btn-hazard" class="hud-pill-btn" type="button" title="Hazard Warning Lights">⚠️ HAZ</button>
+          <button id="btn-nav-service" class="hud-pill-btn" type="button" title="Navigate Nearest Service Station">🧭 NAV</button>
+          <button id="btn-ledger" class="hud-pill-btn" type="button" title="Condition, Insurance &amp; Ledger">📊 STATUS</button>
+          <button id="btn-emergency" class="hud-pill-btn hud-sos-btn" type="button" title="Roadside Emergency">🆘 SOS</button>
         </div>
         <div id="cam-view-tray" class="cam-view-tray hidden" role="menu" aria-label="View Cameras">
           <div class="cam-tray-head">
-            <span>📷 View Cameras • ভিউ ক্যামেরা</span>
-            <button id="btn-cam-reset" class="cam-reset-btn" type="button" title="Reset Camera Angle">↺ Reset</button>
+            <span>📷 ভিউ ক্যামেরা • VIEW CAMERAS</span>
+            <div class="cam-head-actions">
+              <button id="btn-cam" class="cam-reset-btn" type="button" title="Next Camera (C)">🎥 CHASE</button>
+              <button id="btn-cam-reset" class="cam-reset-btn" type="button" title="Reset Camera Angle">↺ Reset</button>
+            </div>
           </div>
           <div class="cam-tray-grid">
             <button class="cam-chip-btn active" type="button" data-cam="0"><span>🎥 CHASE</span><small>1 • পিছনের ভিউ</small></button>
@@ -546,24 +574,6 @@
     </div>
     <button id="btn-enter-service" class="service-context-btn hidden">⛽ OPEN SERVICE STATION</button>
 
-    <!-- Compact Passenger Boarding Strip (tucked on left edge, never blocks windshield) -->
-    <div id="pax-board-card" class="pax-board-card hidden" role="status" aria-live="polite">
-      <div class="pax-card-head">
-        <div class="pax-card-info">
-          <div class="pax-card-title" id="pax-stop-title">🚌 ঢাকা টার্মিনাল</div>
-          <div class="pax-card-sub" id="pax-stop-sub">থামুন ও দরজা খুলুন</div>
-        </div>
-        <button id="btn-pax-door" class="pax-door-btn" type="button" title="দরজা খুলুন/বন্ধ করুন">🚪 খুলুন</button>
-      </div>
-      <div class="pax-card-stats">
-        <span>🧍<b id="pax-wait-cnt">0</b></span>
-        <span>👋<b id="pax-alight-cnt">0</b></span>
-        <span>💺<b id="pax-seat-cnt">0/28</b></span>
-        <span class="pax-fare-chip">🎟️<b id="pax-fare-val">৳180</b></span>
-      </div>
-      <div class="pax-prog-track"><div id="pax-seat-bar" class="pax-prog-fill" style="width:0%"></div></div>
-    </div>
-
     <!-- Bottom Controls & Gauges -->
     <div class="hud-bottom">
       <div class="controls-left-wrap">
@@ -571,10 +581,6 @@
           <button id="btn-horn-thumb" class="horn-thumb-btn" type="button" aria-label="Sound Bus Horn">
             <span class="horn-thumb-ico">📯</span>
             <span class="horn-thumb-lbl">হর্ন • HORN</span>
-          </button>
-          <button id="btn-horn-mode" class="horn-mode-btn" type="button" title="Switch Horn Sound (Air / Pipe / Melody)" aria-label="Switch Horn Sound">
-            <span id="horn-mode-ico">📯</span>
-            <small id="horn-mode-label">AIR</small>
           </button>
         </div>
         <div class="controls-left">

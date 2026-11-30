@@ -1406,6 +1406,7 @@
       });
 
       document.getElementById('btn-ledger').addEventListener('click', () => {
+        this.toggleCameraTray(false);
         this.paused = true;
         this.clearInputs();
         this.renderLedgerModal();
@@ -1413,6 +1414,7 @@
       });
 
       document.getElementById('btn-emergency').addEventListener('click', () => {
+        this.toggleCameraTray(false);
         this.paused = true;
         this.clearInputs();
         this.renderEmergencyModal();
@@ -1697,6 +1699,13 @@
       if (camTrayBtn) {
         camTrayBtn.addEventListener('click', () => this.toggleCameraTray());
       }
+      document.addEventListener('pointerdown', (e) => {
+        if (!this.camTrayOpen) return;
+        const wrap = document.getElementById('hud-top-right-wrap');
+        if (wrap && !wrap.contains(e.target)) {
+          this.toggleCameraTray(false);
+        }
+      });
       const camResetBtn = document.getElementById('btn-cam-reset');
       if (camResetBtn) {
         camResetBtn.addEventListener('click', () => this.resetCameraView(false));
@@ -2226,10 +2235,15 @@
     toggleCameraTray(forceOpen) {
       const tray = document.getElementById('cam-view-tray');
       const btn = document.getElementById('btn-cam-tray');
+      const caret = document.getElementById('hud-hub-caret');
       if (!tray) return;
       this.camTrayOpen = typeof forceOpen === 'boolean' ? forceOpen : !this.camTrayOpen;
       tray.classList.toggle('hidden', !this.camTrayOpen);
-      if (btn) btn.classList.toggle('active', this.camTrayOpen);
+      if (btn) {
+        btn.classList.toggle('active', this.camTrayOpen);
+        btn.setAttribute('aria-expanded', this.camTrayOpen ? 'true' : 'false');
+      }
+      if (caret) caret.textContent = this.camTrayOpen ? '▴' : '▾';
     }
 
     cycleCamera() {
@@ -2240,6 +2254,8 @@
       const cam = CAMERA_MODES[this.cameraModeIndex] || CAMERA_MODES[0];
       const btn = document.getElementById('btn-cam');
       if (btn) btn.textContent = `${cam.icon} ${cam.label}`;
+      const hubTag = document.getElementById('hud-hub-cam-tag');
+      if (hubTag) hubTag.textContent = `${cam.icon} ${cam.label}`;
       document.querySelectorAll('#cam-view-tray .cam-chip-btn').forEach((chip) => {
         chip.classList.toggle('active', Number(chip.getAttribute('data-cam')) === this.cameraModeIndex);
       });
