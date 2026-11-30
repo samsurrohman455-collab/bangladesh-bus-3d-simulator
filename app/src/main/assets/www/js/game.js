@@ -120,14 +120,17 @@
       this.applyTimeOfDay(this.save.settings.timeOfDay);
       this.updateWeatherButton();
       this.sound.setConfig(this.save.settings.soundOn, this.save.settings.volume);
+      this.sound.setHornType(this.save.settings.hornType || 'air');
       this.dialogue.setConfig(this.save.settings.voiceOn !== false, this.save.settings.soundOn, this.save.settings.volume);
       this.updateVoiceButton();
+      this.updateHornModeButton();
 
       this.phase5ui = new global.BDPhase5UI(this);
       this.mapNavUI = global.BDMapNavigatorUI ? new global.BDMapNavigatorUI(this) : null;
       this.bindUI();
       this.bindKeyboard();
       this.bindCameraGestures();
+      this.triggerDailyLoginBonusOnBoot();
       this.refreshMenuStats();
       this.checkOrientation();
 
@@ -160,16 +163,19 @@
       this.renderer.outputEncoding = THREE.sRGBEncoding;
       if (THREE.ACESFilmicToneMapping) {
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer.toneMappingExposure = 1.08;
+        this.renderer.toneMappingExposure = 0.94;
       }
 
-      const skyGeo = new THREE.SphereGeometry(620, 20, 12);
+      const skyGeo = new THREE.SphereGeometry(620, 24, 16);
       this.skyMat = new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
         uniforms: {
-          topColor: { value: new THREE.Color('#2563eb') },
-          bottomColor: { value: new THREE.Color('#bae6fd') }
+          topColor: { value: new THREE.Color('#2c598c') },
+          bottomColor: { value: new THREE.Color('#93b1c2') },
+          sunDir: { value: new THREE.Vector3(0.45, 0.72, 0.38).normalize() },
+          sunColor: { value: new THREE.Color('#eed8b6') },
+          mieIntensity: { value: 0.56 }
         },
         vertexShader: `
           varying vec3 vWorldPosition;
@@ -182,26 +188,47 @@
         fragmentShader: `
           uniform vec3 topColor;
           uniform vec3 bottomColor;
+          uniform vec3 sunDir;
+          uniform vec3 sunColor;
+          uniform float mieIntensity;
           varying vec3 vWorldPosition;
           void main() {
-            float h = normalize(vWorldPosition).y;
-            float factor = pow(max(h, 0.0), 0.55);
-            gl_FragColor = vec4(mix(bottomColor, topColor, factor), 1.0);
+            vec3 dir = normalize(vWorldPosition);
+            float h = clamp(dir.y, 0.0, 1.0);
+            float factor = pow(h, 0.54);
+            vec3 skyCol = mix(bottomColor, topColor, factor);
+            vec3 sDir = normalize(sunDir);
+            float sunDot = max(dot(dir, sDir), 0.0);
+            float lowSunFactor = clamp(1.0 - max(sDir.y, 0.0) * 2.2, 0.0, 1.0);
+            float horizonBand = pow(1.0 - h, 4.6);
+            vec3 twilightBelt = mix(bottomColor, vec3(0.86, 0.48, 0.36), lowSunFactor * 0.45);
+            skyCol = mix(skyCol, twilightBelt, horizonBand * 0.42);
+            float mieGlow = (pow(sunDot, 8.0) * 0.20 + pow(sunDot, 68.0) * 0.42) * mieIntensity;
+            vec3 col = skyCol + sunColor * (mieGlow + horizonBand * pow(sunDot, 2.8) * 0.16 * mieIntensity);
+            gl_FragColor = vec4(clamp(col, 0.0, 0.96), 1.0);
           }
         `
       });
       this.skyDome = new THREE.Mesh(skyGeo, this.skyMat);
       this.scene.add(this.skyDome);
 
-      this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x3b6633, 0.8);
+      this.hemiLight = new THREE.HemisphereLight(0xa3bcc9, 0x38462f, 0.64);
       this.scene.add(this.hemiLight);
 
-      this.sunLight = new THREE.DirectionalLight(0xfffbeb, 1.4);
+      // Soft sky-bounce rim/fill light for balanced shadow contrast without harsh glare
+      this.fillLight = new THREE.DirectionalLight(0x88adc9, 0.24);
+      this.fillLight.position.set(-70, 55, -60);
+      this.scene.add(this.fillLight);
+
+      this.sunLight = new THREE.DirectionalLight(0xeed8b6, 1.12);
       this.sunLight.position.set(70, 120, 60);
       this.sunLight.castShadow = true;
+      this.sunLight.shadow.bias = -0.00035;
+      this.sunLight.shadow.normalBias = 0.035;
+      this.sunLight.shadow.radius = 2.2;
       this.sunLight.shadow.camera.near = 10;
       this.sunLight.shadow.camera.far = 260;
-      const d = 65;
+      const d = 58;
       this.sunLight.shadow.camera.left = -d;
       this.sunLight.shadow.camera.right = d;
       this.sunLight.shadow.camera.top = d;
@@ -209,12 +236,126 @@
       this.scene.add(this.sunLight);
       this.scene.add(this.sunLight.target);
 
+      this.initCinematicEnvMaps();
+      this._gradeOverlayEl = document.getElementById('cinematic-grade-layer');
+      this._tmpCamFwd = new THREE.Vector3();
+      this._tmpSunVec = new THREE.Vector3();
+
       window.addEventListener('resize', () => {
         this.camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
         this.camera.updateProjectionMatrix();
         this.renderer.setSize(window.innerWidth, window.innerHeight);
         this.checkOrientation();
       });
+    }
+
+    initCinematicEnvMaps() {
+      this.envMaps = { day: null, golden: null, night: null };
+      if (!THREE.PMREMGenerator) return;
+      try {
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        if (pmrem.compileEquirectangularShader) pmrem.compileEquirectangularShader();
+
+        const bakeSkyEnv = (topHex, midHex, botHex, sunHex, sunPos) => {
+          const envScene = new THREE.Scene();
+          const dome = new THREE.Mesh(
+            new THREE.SphereGeometry(20, 16, 12),
+            new THREE.ShaderMaterial({
+              side: THREE.BackSide,
+              uniforms: {
+                cTop: { value: new THREE.Color(topHex) },
+                cMid: { value: new THREE.Color(midHex) },
+                cBot: { value: new THREE.Color(botHex) }
+              },
+              vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+              fragmentShader: `
+                uniform vec3 cTop, cMid, cBot; varying vec3 vP;
+                void main(){
+                  vec3 col = vP.y >= 0.0 ? mix(cMid, cTop, pow(vP.y, 0.55)) : mix(cMid, cBot, pow(-vP.y, 0.45));
+                  gl_FragColor = vec4(col, 1.0);
+                }
+              `
+            })
+          );
+          envScene.add(dome);
+          const sunSpot = new THREE.Mesh(
+            new THREE.SphereGeometry(2.4, 10, 10),
+            new THREE.MeshBasicMaterial({ color: sunHex })
+          );
+          sunSpot.position.copy(sunPos);
+          envScene.add(sunSpot);
+          const rt = pmrem.fromScene(envScene, 0.02);
+          dome.geometry.dispose();
+          dome.material.dispose();
+          sunSpot.geometry.dispose();
+          sunSpot.material.dispose();
+          return rt.texture;
+        };
+
+        this.envMaps.day = bakeSkyEnv('#2c598c', '#93b1c2', '#2c3629', '#eed5ad', new THREE.Vector3(9, 12, 6));
+        this.envMaps.golden = bakeSkyEnv('#29406e', '#cf8948', '#29221c', '#e5b264', new THREE.Vector3(12, 3.5, 5));
+        this.envMaps.night = bakeSkyEnv('#030712', '#1d2738', '#0c1116', '#9ab0c4', new THREE.Vector3(-8, 10, -6));
+        pmrem.dispose();
+        this.scene.environment = this.envMaps.day;
+      } catch (_) {
+        // Safe fallback on constrained WebGL contexts
+      }
+    }
+
+    updateCinematicLook(envState, policeState = null) {
+      if (!envState) return;
+      if (this.envMaps) {
+        const reflOn = (this.save.settings.reflectionQuality || 'medium') !== 'low';
+        if (!reflOn) {
+          if (this.scene.environment !== null) this.scene.environment = null;
+        } else {
+          const hrs = envState.clockHours ?? 14;
+          const isGolden = (hrs >= 5.5 && hrs <= 7.4) || (hrs >= 16.4 && hrs <= 18.8);
+          const targetEnv = envState.isDark && !isGolden
+            ? this.envMaps.night
+            : isGolden
+              ? this.envMaps.golden
+              : this.envMaps.day;
+          if (targetEnv && this.scene.environment !== targetEnv) {
+            this.scene.environment = targetEnv;
+          }
+        }
+      }
+
+      if (this.fillLight && typeof envState.sunDx === 'number') {
+        this.fillLight.position.set(-envState.sunDx * 75, 48, -envState.sunDz * 75);
+        this.fillLight.intensity = envState.isDark ? 0.18 : 0.24;
+      }
+
+      if (this.env && this.env.updateLensFlare) {
+        this.env.updateLensFlare(this.camera, envState);
+      }
+
+      if (this._gradeOverlayEl && typeof envState.sunDx === 'number') {
+        this.camera.getWorldDirection(this._tmpCamFwd);
+        this._tmpSunVec.set(envState.sunDx, envState.sunDy, envState.sunDz).normalize();
+        const glare = Math.max(0, this._tmpCamFwd.dot(this._tmpSunVec));
+        const sunAbove = envState.sunDy > -0.05 && envState.rainIntensity < 0.45 ? 1 : 0;
+        const flareAlpha = sunAbove * Math.pow(glare, 4.5) * 0.13;
+        const speedNorm = Math.min(1, Math.max(0, (Math.abs(this.physics.speedMs || 0) - 14) / 18));
+        const pwrBoost = this.physics.powerMode ? 0.05 : 0;
+        const vignetteAlpha = (0.22 + speedNorm * 0.13 + pwrBoost).toFixed(2);
+        const warmTint = envState.sunDy < 0.35 ? '235, 136, 86' : '236, 198, 146';
+
+        const alertLevel = policeState && policeState.alertLevel ? policeState.alertLevel : 0;
+        const layers = [];
+        if (flareAlpha > 0.014) {
+          layers.push(`radial-gradient(circle at 50% 34%, rgba(${warmTint}, ${flareAlpha.toFixed(3)}) 0%, rgba(255,255,255,0) 50%)`);
+        }
+        if (alertLevel > 0) {
+          const isRed = Math.sin(this.elapsed * 9.5) > 0;
+          const policeRgb = isRed ? '225, 29, 72' : '37, 99, 235';
+          const edgeAlpha = (0.06 + alertLevel * 0.035).toFixed(3);
+          layers.push(`radial-gradient(circle at 50% 50%, rgba(255,255,255,0) 64%, rgba(${policeRgb}, ${edgeAlpha}) 100%)`);
+        }
+        layers.push(`radial-gradient(circle at 50% 45%, rgba(255,255,255,0) 56%, rgba(2,6,23,${vignetteAlpha}) 100%)`);
+        this._gradeOverlayEl.style.background = layers.join(', ');
+      }
     }
 
     getSelectedBusSpec() {
@@ -410,7 +551,7 @@
 
       const shadowQ = s.shadowQuality || preset.shadowQuality;
       const shadowsOn = shadowQ !== 'off';
-      const shadowSize = shadowQ === 'high' ? 2048 : shadowQ === 'medium' ? 1024 : 512;
+      const shadowSize = shadowQ === 'high' ? 2048 : shadowQ === 'medium' ? 1536 : 512;
       this.renderer.shadowMap.enabled = shadowsOn;
       this.sunLight.castShadow = shadowsOn;
       if (shadowsOn && this.sunLight.shadow.mapSize.width !== shadowSize) {
@@ -513,6 +654,7 @@
       this.updateHazardButton();
       this.updateHandbrakeButton();
       this.updateReverseButton();
+      this.updateAccButton();
       this.dialogue.lastDoorState = false;
       this.dialogue.lastStopAnnouncedId = null;
       this.dialogue.onTripStart(route.nameBn || route.nameEn, true);
@@ -569,6 +711,7 @@
       this.updateHazardButton();
       this.updateHandbrakeButton();
       this.updateReverseButton();
+      this.updateAccButton();
       this.dialogue.lastDoorState = false;
       this.dialogue.lastStopAnnouncedId = null;
       this.dialogue.onTripStart(originLoc.nameBn || originLoc.nameEn, false);
@@ -607,6 +750,7 @@
       if (this.dialogue) this.dialogue.stop();
       this.clearInputs();
       this.placeBusAtLocation('dhaka', 'gazipur');
+      this.updateAccButton();
       document.getElementById('hud').classList.add('hidden');
       document.getElementById('pause-modal').classList.add('hidden');
       document.getElementById('mission-complete-modal').classList.add('hidden');
@@ -621,6 +765,8 @@
       this.input.gas = false;
       this.input.brake = false;
       this.input.horn = false;
+      if (this.physics) this.physics.isHorning = false;
+      if (this.sound) this.sound.stopHorn();
       if (this._holdResetters) {
         this._holdResetters.forEach((fn) => fn());
       }
@@ -874,6 +1020,21 @@
       if (ticketEarned > 0) {
         this.mechanics.logEconomy('income', `Ticket Revenue (${this.passengers.totalBoarded} pax)`, ticketEarned);
       }
+      const dailyTripRes = this.company.claimFirstTripDailyMission();
+      const mcDailyRow = document.getElementById('mc-daily-bonus-row');
+      if (dailyTripRes && dailyTripRes.ok && dailyTripRes.reward) {
+        const dr = dailyTripRes.reward;
+        if (this.phase5ui) this.phase5ui.dailyRevealReward = dr;
+        if (mcDailyRow) {
+          document.getElementById('mc-daily-title').textContent = `🎁 1ST TRIP DAILY BONUS (${dr.tierLabel.toUpperCase()})!`;
+          const perkTxt = dr.perkLabel ? ` • ${dr.perkLabel}` : '';
+          document.getElementById('mc-daily-detail').textContent = `+৳${dr.taka.toLocaleString()} • +${dr.xp} XP${perkTxt}`;
+          mcDailyRow.classList.remove('hidden');
+        }
+        this.showToast(dailyTripRes.msg);
+      } else if (mcDailyRow) {
+        mcDailyRow.classList.add('hidden');
+      }
       persistSave(this.save);
       if (this.multiplayer && this.multiplayer.auth.signedIn) {
         this.multiplayer.syncProfileToCloud(false);
@@ -939,6 +1100,10 @@
       });
       document.getElementById('btn-economy').addEventListener('click', () => {
         this.sound.init();
+        const dm = this.company.ensureDailyMissionState();
+        if ((dm.unseenReward || this.phase5ui.dailyRevealReward) && this.phase5ui) {
+          this.phase5ui.economyTab = 'progress';
+        }
         this.phase5ui.renderEconomyModal();
         document.getElementById('economy-modal').classList.remove('hidden');
       });
@@ -979,6 +1144,9 @@
         btn.addEventListener('click', () => {
           const targetId = btn.getAttribute('data-close');
           document.getElementById(targetId).classList.add('hidden');
+          if (targetId === 'economy-modal' && this.phase5ui) {
+            this.phase5ui.dailyRevealReward = null;
+          }
           if ((targetId === 'online-modal' || targetId === 'bd-map-modal') && this.mode !== 'menu') {
             this.paused = false;
           }
@@ -987,6 +1155,17 @@
       });
 
       // Mission Complete Modal buttons
+      const mcEconBtn = document.getElementById('mc-btn-economy');
+      if (mcEconBtn) {
+        mcEconBtn.addEventListener('click', () => {
+          this.returnToMenu();
+          if (this.phase5ui) {
+            this.phase5ui.economyTab = 'progress';
+            this.phase5ui.renderEconomyModal();
+          }
+          document.getElementById('economy-modal').classList.remove('hidden');
+        });
+      }
       document.getElementById('mc-btn-freedrive').addEventListener('click', () => this.startFreeDrive());
       document.getElementById('mc-btn-menu').addEventListener('click', () => this.returnToMenu());
       document.getElementById('mc-btn-next').addEventListener('click', () => {
@@ -1094,6 +1273,13 @@
         this.dialogue.setConfig(this.save.settings.voiceOn !== false, this.save.settings.soundOn, this.save.settings.volume);
         persistSave(this.save);
       });
+      this.bindSegmented('set-horn', (val) => {
+        this.save.settings.hornType = val;
+        this.sound.setHornType(val);
+        this.updateHornModeButton();
+        this.sound.playHornPreview(val);
+        persistSave(this.save);
+      });
       this.bindSegmented('set-voice', (val) => {
         this.save.settings.voiceOn = val === 'on';
         this.dialogue.setConfig(this.save.settings.voiceOn, this.save.settings.soundOn, this.save.settings.volume);
@@ -1171,7 +1357,8 @@
       });
 
       document.getElementById('btn-refuel-bus').addEventListener('click', () => {
-        const res = this.mechanics.refuel(100, 'diesel');
+        const spec = this.getSelectedBusSpec();
+        const res = this.mechanics.refuel(100, spec.fuelType || 'diesel', spec);
         if (res.ok) this.sound.playChime();
         this.showToast(res.msg);
         this.renderGarage();
@@ -1271,7 +1458,7 @@
         setTimeout(() => {
           wrap.classList.add('hidden');
           bar.style.width = '0%';
-          const res = this.mechanics.refuel(amt, this.selectedFuelType);
+          const res = this.mechanics.refuel(amt, this.selectedFuelType, this.getSelectedBusSpec());
           if (res.ok) {
             this.sessionFuelCost += res.cost;
             this.refueledThisMission = true;
@@ -1401,53 +1588,68 @@
       this.bindHoldControl('btn-gas', 'gas');
       this.bindHoldControl('btn-brake', 'brake');
 
-      const hornBtn = document.getElementById('btn-horn');
+      const hornButtons = ['btn-horn', 'btn-horn-thumb']
+        .map((id) => document.getElementById(id))
+        .filter(Boolean);
       const hornPointers = new Set();
-      this._holdResetters.push(() => {
-        hornPointers.clear();
-        this.input.horn = false;
-        hornBtn.classList.remove('pressed');
-      });
-      const startHorn = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        hornPointers.add(e.pointerId);
-        try {
-          if (hornBtn.setPointerCapture) hornBtn.setPointerCapture(e.pointerId);
-        } catch (_) {}
-        if (!this.input.horn) {
+      this._setHornPressed = (pressed) => {
+        if (pressed && !this.input.horn) {
           this.input.horn = true;
-          hornBtn.classList.add('pressed');
+          hornButtons.forEach((b) => b.classList.add('pressed'));
           this.sound.startHorn();
           if (this.dialogue) this.dialogue.onHornNearTraffic();
           this.vibrate(25);
+        } else if (!pressed && this.input.horn) {
+          this.input.horn = false;
+          hornButtons.forEach((b) => b.classList.remove('pressed'));
+          this.sound.stopHorn();
         }
       };
+      this._holdResetters.push(() => {
+        hornPointers.clear();
+        this._setHornPressed(false);
+      });
       const stopHorn = (e) => {
         if (e && e.pointerId !== undefined) {
           if (!hornPointers.has(e.pointerId)) return;
           hornPointers.delete(e.pointerId);
-          try {
-            if (hornBtn.releasePointerCapture && hornBtn.hasPointerCapture && hornBtn.hasPointerCapture(e.pointerId)) {
-              hornBtn.releasePointerCapture(e.pointerId);
-            }
-          } catch (_) {}
+          hornButtons.forEach((btn) => {
+            try {
+              if (btn.releasePointerCapture && btn.hasPointerCapture && btn.hasPointerCapture(e.pointerId)) {
+                btn.releasePointerCapture(e.pointerId);
+              }
+            } catch (_) {}
+          });
         } else {
           hornPointers.clear();
         }
         if (hornPointers.size === 0) {
-          this.input.horn = false;
-          hornBtn.classList.remove('pressed');
-          this.sound.stopHorn();
+          this._setHornPressed(false);
         }
       };
-      hornBtn.addEventListener('pointerdown', startHorn);
-      hornBtn.addEventListener('pointerup', stopHorn);
-      hornBtn.addEventListener('pointercancel', stopHorn);
-      hornBtn.addEventListener('lostpointercapture', stopHorn);
-      hornBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+      hornButtons.forEach((btn) => {
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this.sound.init();
+          hornPointers.add(e.pointerId);
+          try {
+            if (btn.setPointerCapture) btn.setPointerCapture(e.pointerId);
+          } catch (_) {}
+          this._setHornPressed(true);
+        });
+        btn.addEventListener('pointerup', stopHorn);
+        btn.addEventListener('pointercancel', stopHorn);
+        btn.addEventListener('lostpointercapture', stopHorn);
+        btn.addEventListener('contextmenu', (e) => e.preventDefault());
+      });
       window.addEventListener('pointerup', stopHorn);
       window.addEventListener('pointercancel', stopHorn);
+
+      const hornModeBtn = document.getElementById('btn-horn-mode');
+      if (hornModeBtn) {
+        hornModeBtn.addEventListener('click', () => this.cycleHornMode());
+      }
 
       document.getElementById('btn-door').addEventListener('click', () => this.toggleDoor());
       const paxDoorBtn = document.getElementById('btn-pax-door');
@@ -1530,6 +1732,18 @@
       if (powerBtn) {
         powerBtn.addEventListener('click', () => this.togglePowerMode());
       }
+      const accBtn = document.getElementById('btn-acc');
+      if (accBtn) {
+        accBtn.addEventListener('click', () => this.toggleAcc());
+      }
+      const accUpBtn = document.getElementById('btn-acc-up');
+      if (accUpBtn) {
+        accUpBtn.addEventListener('click', () => this.adjustAccSpeed(5));
+      }
+      const accDownBtn = document.getElementById('btn-acc-down');
+      if (accDownBtn) {
+        accDownBtn.addEventListener('click', () => this.adjustAccSpeed(-5));
+      }
 
       global.onAppPause = () => {
         if (this.mode !== 'menu' && !this.paused) this.togglePause(true);
@@ -1581,14 +1795,22 @@
     }
 
     renderFuelModal(title) {
-      if (title) document.getElementById('fuel-station-title').textContent = title.toUpperCase();
+      const spec = this.getSelectedBusSpec();
+      if (title) {
+        document.getElementById('fuel-station-title').textContent = title.toUpperCase();
+        const defaultFuel = spec.fuelType || 'diesel';
+        this.selectedFuelType = defaultFuel;
+        document.querySelectorAll('#fuel-type-seg button').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-val') === defaultFuel);
+        });
+      }
       const fuelPct = Math.round(this.save.fuel);
       document.getElementById('fuel-modal-bar').style.width = `${fuelPct}%`;
       document.getElementById('fuel-modal-pct').textContent = `${fuelPct}%`;
       const missing = Math.max(0, 100 - this.save.fuel);
-      document.getElementById('fuel-cost-25').textContent = `৳${this.mechanics.calculateFuelCost(Math.min(25, missing), this.selectedFuelType)}`;
-      document.getElementById('fuel-cost-50').textContent = `৳${this.mechanics.calculateFuelCost(Math.min(50, missing), this.selectedFuelType)}`;
-      document.getElementById('fuel-cost-full').textContent = `৳${this.mechanics.calculateFuelCost(missing, this.selectedFuelType)}`;
+      document.getElementById('fuel-cost-25').textContent = `৳${this.mechanics.calculateFuelCost(Math.min(25, missing), this.selectedFuelType, spec)}`;
+      document.getElementById('fuel-cost-50').textContent = `৳${this.mechanics.calculateFuelCost(Math.min(50, missing), this.selectedFuelType, spec)}`;
+      document.getElementById('fuel-cost-full').textContent = `৳${this.mechanics.calculateFuelCost(missing, this.selectedFuelType, spec)}`;
     }
 
     renderServiceGarage(title) {
@@ -1820,22 +2042,14 @@
             document.getElementById('btn-brake').classList.toggle('pressed', pressed);
             break;
           case 'KeyH':
-            if (pressed && !this.input.horn) {
-              this.input.horn = true;
-              this.sound.startHorn();
-              document.getElementById('btn-horn').classList.add('pressed');
-            } else if (!pressed && this.input.horn) {
-              this.input.horn = false;
-              this.sound.stopHorn();
-              document.getElementById('btn-horn').classList.remove('pressed');
-            }
+            if (this._setHornPressed) this._setHornPressed(pressed);
             break;
         }
       };
 
       window.addEventListener('keydown', (e) => {
         this.sound.init();
-        if (e.repeat && ['Space', 'KeyC', 'KeyV', 'KeyL', 'KeyQ', 'KeyE', 'KeyO', 'Escape'].includes(e.code)) return;
+        if (e.repeat && ['Space', 'KeyC', 'KeyV', 'KeyL', 'KeyQ', 'KeyE', 'KeyO', 'KeyK', 'Escape'].includes(e.code)) return;
         setKey(e.code, true);
         if (this.mode === 'menu') return;
         if (e.code === 'Space') {
@@ -1863,6 +2077,12 @@
           this.toggleIndicator('right');
         } else if (e.code === 'KeyB') {
           this.togglePowerMode();
+        } else if (e.code === 'KeyK') {
+          this.toggleAcc();
+        } else if (e.code === 'BracketRight') {
+          this.adjustAccSpeed(5);
+        } else if (e.code === 'BracketLeft') {
+          this.adjustAccSpeed(-5);
         } else if (e.code === 'KeyR') {
           this.toggleReverseGear();
         } else if (e.code === 'ShiftLeft' || e.code === 'Equal') {
@@ -2082,6 +2302,132 @@
       if (gasSub) gasSub.textContent = isRev ? 'REV ◀' : 'ACCEL';
     }
 
+    toggleAcc() {
+      this.sound.init();
+      const surfaceInfo = this.world ? this.world.getSurfaceAt(this.physics.x, this.physics.z) : { surface: 'asphalt' };
+      const res = this.physics.toggleAcc(
+        this.save.settings.transmission,
+        surfaceInfo,
+        this.getSelectedBusSpec(),
+        this.save.upgrades
+      );
+      if (!res.ok) {
+        const msgs = {
+          gear: '⚠️ ACC চালু করতে Drive (D / 1-6) গিয়ারে থাকুন',
+          handbrake: '🅿️ আগে হ্যান্ডব্রেক (P) বন্ধ করুন',
+          door: '🚪 আগে বাসের দরজা বন্ধ করুন',
+          offroad: '🛣️ হাইওয়ে বা পাকা রাস্তায় ACC চালু করা যায়',
+          min_speed: '🛣️ ACC চালু করতে কমপক্ষে ২০ km/h গতিতে চালান'
+        };
+        this.showToast(msgs[res.reason] || '⚠️ এখন ACC চালু করা যাচ্ছে না');
+        return;
+      }
+      this.sound.playTick(res.enabled);
+      this.vibrate(20);
+      this.updateAccButton();
+      this.showToast(
+        res.enabled
+          ? `🛣️ Adaptive Cruise Control ON — ${res.setSpeedKmh} km/h সেট হয়েছে`
+          : '🛣️ Adaptive Cruise Control OFF'
+      );
+    }
+
+    adjustAccSpeed(deltaKmh) {
+      this.sound.init();
+      if (!this.physics.accEnabled) {
+        this.toggleAcc();
+        return;
+      }
+      const next = this.physics.adjustAccSpeed(deltaKmh, this.getSelectedBusSpec(), this.save.upgrades);
+      this.sound.playTick(deltaKmh > 0);
+      this.updateAccButton();
+      this.showToast(`🛣️ ACC সেট স্পিড: ${next} km/h`);
+    }
+
+    updateAccButton(accState) {
+      const btn = document.getElementById('btn-acc');
+      const spdEl = document.getElementById('hud-acc-speed');
+      const tagEl = document.getElementById('hud-acc-status');
+      const enabled = accState ? accState.enabled : this.physics.accEnabled;
+      const setSpd = accState ? accState.setSpeedKmh : this.physics.accSetSpeedKmh;
+      const status = accState ? accState.status : this.physics.accStatus;
+      const lead = accState ? accState.leadVehicle : this.physics.accLeadVehicle;
+
+      if (btn) {
+        btn.classList.toggle('active', !!enabled);
+        btn.classList.toggle('follow', !!(enabled && status === 'FOLLOW'));
+        btn.classList.toggle('braking', !!(enabled && status === 'BRAKING'));
+      }
+      if (spdEl) {
+        spdEl.textContent = enabled ? `${setSpd}` : 'OFF';
+      }
+      if (tagEl) {
+        tagEl.classList.toggle('hidden', !enabled);
+        tagEl.classList.toggle('follow', status === 'FOLLOW');
+        tagEl.classList.toggle('braking', status === 'BRAKING');
+        if (enabled) {
+          if (status === 'BRAKING' && lead) {
+            tagEl.textContent = `🛑 BRAKE ${Math.round(lead.distanceM)}m`;
+          } else if (status === 'FOLLOW' && lead) {
+            tagEl.textContent = `🚗 ${Math.round(lead.distanceM)}m • ${Math.round(lead.speedKmh)}km/h`;
+          } else if (status === 'OVERRIDE') {
+            tagEl.textContent = `GAS OVERRIDE`;
+          } else {
+            tagEl.textContent = `CRUISE ${setSpd}`;
+          }
+        }
+      }
+    }
+
+    detectTrafficAhead() {
+      if (!this.traffic || !Array.isArray(this.traffic.vehicles)) return null;
+      const px = this.physics.x;
+      const pz = this.physics.z;
+      const fx = -Math.sin(this.physics.yaw);
+      const fz = -Math.cos(this.physics.yaw);
+      const rx = Math.cos(this.physics.yaw);
+      const rz = -Math.sin(this.physics.yaw);
+
+      let closest = null;
+      const count = Math.min(this.traffic.activeCount || 0, this.traffic.vehicles.length);
+      for (let i = 0; i < count; i++) {
+        const v = this.traffic.vehicles[i];
+        if (!v || !v.mesh || !v.mesh.visible) continue;
+        const dx = v.x - px;
+        const dz = v.z - pz;
+        const fwd = dx * fx + dz * fz;
+        if (fwd < 5.0 || fwd > 80) continue;
+
+        const lat = Math.abs(dx * rx + dz * rz);
+        const corridorHalfW = (v.kind === 'bus' || v.kind === 'truck') ? 2.85 : 2.45;
+        if (lat > corridorHalfW) continue;
+
+        const rotY = v.mesh.rotation.y || 0;
+        const vfx = -Math.sin(rotY);
+        const vfz = -Math.cos(rotY);
+        const headingDot = fx * vfx + fz * vfz;
+        const clearanceM = Math.max(0.5, fwd - 5.4 - (v.radius || 1.8));
+        if (clearanceM > 72) continue;
+
+        let forwardSpeedMs = 0;
+        if (headingDot > 0.25) {
+          forwardSpeedMs = Math.max(0, (v.currentSpeed || 0) * headingDot);
+        } else if (headingDot < -0.35 && lat > 1.75) {
+          // Ignore oncoming traffic cleanly in the opposite lane
+          continue;
+        }
+
+        if (!closest || clearanceM < closest.distanceM) {
+          closest = {
+            distanceM: clearanceM,
+            speedKmh: forwardSpeedMs * 3.6,
+            kind: v.kind
+          };
+        }
+      }
+      return closest;
+    }
+
     updateVoiceButton() {
       const btn = document.getElementById('btn-voice');
       const on = this.save.settings.voiceOn !== false;
@@ -2111,12 +2457,22 @@
       const surf = this.world.getSurfaceAt(this.physics.x, this.physics.z);
       const s = surf.nearestSample;
       const yaw = Math.atan2(-s.tx, -s.tz);
-      this.physics.reset(s.x - s.rx * 3.4, s.y, s.z - s.rz * 3.4, yaw);
+      const laneOff = Math.min(3.4, Math.max(1.8, (s.roadHalfW || 6.8) * 0.48));
+      this.physics.reset(s.x - s.rx * laneOff, s.y, s.z - s.rz * laneOff, yaw);
       this.cameraNeedsSnap = true;
       this.updateHandbrakeButton();
       this.updateDoorButton();
       this.syncBusTransform();
       this.showToast('Bus positioned safely in left highway lane.');
+    }
+
+    triggerDailyLoginBonusOnBoot() {
+      if (!this.company) return;
+      const res = this.company.claimDailyLoginMission();
+      if (res && res.ok && res.reward) {
+        if (this.phase5ui) this.phase5ui.dailyRevealReward = res.reward;
+        this.showToast(res.msg);
+      }
     }
 
     refreshMenuStats() {
@@ -2131,6 +2487,24 @@
         onlineSub.textContent = this.multiplayer.auth.signedIn
           ? `🟢 ${this.multiplayer.auth.displayName || 'Online'} • Cloud`
           : 'Google Sync & Multiplayer';
+      }
+      const econBadge = document.getElementById('menu-economy-badge');
+      if (econBadge && this.company) {
+        const dm = this.company.ensureDailyMissionState();
+        const latest = (this.phase5ui && this.phase5ui.dailyRevealReward) || (dm.unseenReward ? (dm.tripReward || dm.loginReward) : null);
+        if (latest) {
+          econBadge.textContent = `🎁 +৳${latest.taka.toLocaleString()}`;
+          econBadge.classList.remove('hidden', 'subtle');
+        } else if (!dm.loginBonusClaimed) {
+          econBadge.textContent = '🎁 CLAIM';
+          econBadge.classList.remove('hidden', 'subtle');
+        } else if (!dm.firstTripBonusClaimed) {
+          econBadge.textContent = '1ST TRIP 🎁';
+          econBadge.classList.remove('hidden');
+          econBadge.classList.add('subtle');
+        } else {
+          econBadge.classList.add('hidden');
+        }
       }
       document.getElementById('menu-bus-route').textContent = bus.routeBn;
       document.getElementById('menu-bus-name').textContent = bus.name;
@@ -2221,7 +2595,7 @@
       });
 
       const repairCost = this.mechanics.getRepairCost('full');
-      const refuelCost = this.mechanics.calculateFuelCost(Math.max(0, 100 - this.save.fuel), 'diesel');
+      const refuelCost = this.mechanics.calculateFuelCost(Math.max(0, 100 - this.save.fuel), bus.fuelType || 'diesel', bus);
       document.getElementById('repair-cost').textContent = `৳ ${repairCost}`;
       document.getElementById('refuel-cost').textContent = `৳ ${refuelCost}`;
       document.getElementById('garage-health-bar').style.width = `${Math.round(this.save.health)}%`;
@@ -2282,6 +2656,7 @@
       syncSeg('set-weather-mode', s.weatherMode || 'auto');
       syncSeg('set-weather', s.weather);
       syncSeg('set-sound', s.soundOn ? 'on' : 'off');
+      syncSeg('set-horn', s.hornType || 'air');
       syncSeg('set-voice', s.voiceOn !== false ? 'on' : 'off');
       syncSeg('set-fps', s.showFps ? 'on' : 'off');
       syncSeg('set-fatigue', s.fatigueOn ? 'on' : 'off');
@@ -2292,6 +2667,35 @@
       document.getElementById('sens-val').textContent = s.sensitivity;
       document.getElementById('set-volume').value = s.volume;
       document.getElementById('vol-val').textContent = s.volume;
+      this.updateHornModeButton();
+    }
+
+    updateHornModeButton() {
+      const mode = (this.save && this.save.settings && this.save.settings.hornType) || 'air';
+      const meta = {
+        air: { ico: '📯', label: 'AIR', title: 'এয়ার হর্ন (Air Horn)' },
+        pipe: { ico: '🎺', label: 'PIPE', title: 'পাইপ হর্ন (Pipe Horn)' },
+        melody: { ico: '🎶', label: 'TUNE', title: 'মিউজিক্যাল হর্ন (Melody)' }
+      }[mode] || { ico: '📯', label: 'AIR', title: 'এয়ার হর্ন' };
+      const icoEl = document.getElementById('horn-mode-ico');
+      const lblEl = document.getElementById('horn-mode-label');
+      if (icoEl) icoEl.textContent = meta.ico;
+      if (lblEl) lblEl.textContent = meta.label;
+      return meta;
+    }
+
+    cycleHornMode() {
+      this.sound.init();
+      const order = ['air', 'pipe', 'melody'];
+      const cur = (this.save.settings.hornType) || 'air';
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      this.save.settings.hornType = next;
+      this.sound.setHornType(next);
+      const meta = this.updateHornModeButton();
+      this.syncSettingsUI();
+      this.sound.playHornPreview(next);
+      persistSave(this.save);
+      this.showToast(`${meta.ico} হর্নের ধরন: ${meta.title}`);
     }
 
     drawMiniMap(targetStopId) {
@@ -2507,6 +2911,10 @@
 
     updateCamera(dt) {
       if (this.mode === 'menu') {
+        if (Math.abs(this.camera.fov - 62) > 0.05) {
+          this.camera.fov = 62;
+          this.camera.updateProjectionMatrix();
+        }
         if (this.busRig && this.busRig.setDriverVisible) this.busRig.setDriverVisible(true);
         if (!this._camDrag.active) {
           this.showroomAngle += dt * 0.28;
@@ -2527,6 +2935,17 @@
       const spec = this.getSelectedBusSpec();
       const ddBoost = spec && spec.isDoubleDecker ? 1.38 : 0;
 
+      const speedKmh = Math.abs(this.physics.speedMs || 0) * 3.6;
+      const pwrFov = this.physics.powerMode ? 1.8 : 0;
+      const targetFov = mode === 'ORBIT'
+        ? 62
+        : 62 + Math.min(8.5, Math.max(0, (speedKmh - 26) * 0.09)) + pwrFov;
+      const nextFov = this.camera.fov + (targetFov - this.camera.fov) * Math.min(1, dt * 4.5);
+      if (Math.abs(nextFov - this.camera.fov) > 0.04) {
+        this.camera.fov = nextFov;
+        this.camera.updateProjectionMatrix();
+      }
+
       const fx = -Math.sin(this.physics.yaw);
       const fz = -Math.cos(this.physics.yaw);
       const rx = Math.cos(this.physics.yaw);
@@ -2537,10 +2956,12 @@
       const pz = this.physics.z;
       const bounce = this.physics.suspBounce || 0;
       const pitch = this.physics.suspPitch || 0;
+      const vibAmp = Math.min(0.014, speedKmh * 0.00012);
+      const roadVib = Math.sin(this.elapsed * 32) * vibAmp + Math.cos(this.elapsed * 19) * vibAmp * 0.5;
 
       if (mode === 'COCKPIT') {
         const eyeX = px + rx * 0.68 + fx * 3.92;
-        const eyeY = py + 2.4 + bounce;
+        const eyeY = py + 2.4 + bounce + roadVib;
         const eyeZ = pz + rz * 0.68 + fz * 3.92;
         this.camera.position.set(eyeX, eyeY, eyeZ);
 
@@ -2555,7 +2976,7 @@
         this.camera.lookAt(lookX, lookY, lookZ);
       } else if (mode === 'BUMPER') {
         const eyeX = px + fx * 5.56;
-        const eyeY = py + 1.24 + bounce * 0.8;
+        const eyeY = py + 1.24 + bounce * 0.8 + roadVib;
         const eyeZ = pz + fz * 5.56;
         this.camera.position.set(eyeX, eyeY, eyeZ);
 
@@ -2571,7 +2992,7 @@
         );
       } else if (mode === 'CABIN') {
         const eyeX = px + rx * 0.03 - fx * 1.35;
-        const eyeY = py + 2.16 + ddBoost + bounce;
+        const eyeY = py + 2.16 + ddBoost + bounce * 0.55;
         const eyeZ = pz + rz * 0.03 - fz * 1.35;
         this.camera.position.set(eyeX, eyeY, eyeZ);
 
@@ -2580,7 +3001,7 @@
         const lfz = -Math.cos(lookYaw);
         this.camera.lookAt(
           eyeX + lfx * 20,
-          eyeY - 0.25 + pitch * 5 + this.camLookPitch * 10,
+          eyeY - 0.25 + pitch * 3.2 + this.camLookPitch * 10,
           eyeZ + lfz * 20
         );
       } else if (mode === 'WHEEL') {
@@ -2632,22 +3053,23 @@
         const ofz = -Math.cos(orbitYaw);
         const baseDist = mode === 'ORBIT' ? this.camOrbitDist : mode === 'CHASE' ? this.camOrbitDist : Math.max(12.0, this.camOrbitDist);
         const baseHeight = mode === 'FOLLOW' ? 6.2 : mode === 'ORBIT' ? 4.2 : 4.3;
-        const heightUp = Math.max(1.3, baseHeight + ddBoost * 0.65 + this.camLookPitch * 6.0);
+        const heightUp = Math.max(1.3, baseHeight + ddBoost * 0.65 + bounce * 0.25 + this.camLookPitch * 6.0);
+        const cornerSwing = mode === 'ORBIT' ? 0 : (this.physics.steerAngle || 0) * Math.min(1, speedKmh / 48) * 1.15;
 
         const targetPos = new THREE.Vector3(
-          px - ofx * baseDist,
+          px - ofx * baseDist + rx * cornerSwing,
           py + heightUp,
-          pz - ofz * baseDist
+          pz - ofz * baseDist + rz * cornerSwing
         );
-        const lerpRate = mode === 'ORBIT' ? 10.5 : mode === 'CHASE' ? 8.5 : 4.4;
+        const lerpRate = mode === 'ORBIT' ? 10.5 : mode === 'CHASE' ? 8.2 : 4.2;
         const lerpAlpha = this.cameraNeedsSnap ? 1 : Math.min(1, dt * lerpRate);
         this.cameraNeedsSnap = false;
         this.camera.position.lerp(targetPos, lerpAlpha);
 
-        const targetShiftFwd = mode === 'ORBIT' ? 0.5 : 7.5;
+        const targetShiftFwd = mode === 'ORBIT' ? 0.5 : 7.8;
         this.camera.lookAt(
           px + fx * targetShiftFwd,
-          py + 1.95 + ddBoost * 0.45,
+          py + 1.95 + ddBoost * 0.45 + bounce * 0.2,
           pz + fz * targetShiftFwd
         );
       }
@@ -2771,7 +3193,19 @@
       document.getElementById('hud-route-dist').textContent = distKmText;
       document.getElementById('hud-mission-progress').style.width = `${missionPct}%`;
       document.getElementById('hud-stop-badge').classList.toggle('hidden', !paxState.atStopBay);
-      document.getElementById('hud-speed-limit').textContent = `LIMIT ${policeState.activeSpeedLimit}`;
+      document.getElementById('hud-speed-limit').textContent = surfaceInfo.isSilentZone
+        ? `🔇 ${policeState.activeSpeedLimit}`
+        : `BRTA ${policeState.activeSpeedLimit}`;
+
+      const starsWrap = document.getElementById('hud-police-stars');
+      const starsIcons = document.getElementById('hud-police-stars-icons');
+      if (starsWrap && starsIcons) {
+        const stars = policeState.alertLevel || 0;
+        starsWrap.classList.toggle('hidden', stars <= 0);
+        if (stars > 0) {
+          starsIcons.textContent = '★'.repeat(stars) + '☆'.repeat(Math.max(0, 3 - stars));
+        }
+      }
 
       const gpsEl = document.getElementById('hud-gps-coords');
       if (gpsEl && global.BDGeoData) {
@@ -2847,8 +3281,8 @@
       if (this.save.fuel <= 0.1) {
         alertEl.textContent = '⛽ OUT OF FUEL! Engine stopped — Use 🆘 SOS or Refuel';
         alertEl.classList.remove('hidden');
-      } else if (m.engineTemp >= 118) {
-        alertEl.textContent = '🔥 ENGINE OVERHEATED (118°C+)! Engine shut down — Use 🆘 SOS / Repair';
+      } else if (m.engineTemp >= 120) {
+        alertEl.textContent = '🔥 ENGINE OVERHEATED (120°C+)! Engine shut down — Use 🆘 SOS / Repair';
         alertEl.classList.remove('hidden');
       } else if (eventRes && eventRes.policeBanner) {
         alertEl.textContent = '🚓 HIGHWAY POLICE PATROL ESCORT ACTIVE';
@@ -2896,7 +3330,7 @@
           } else if (inNeutral) {
             this._driveBlockHintTime = nowMs;
             this.showToast('⚙️ Gear is Neutral (N)! Tap ▲ for Drive • গিয়ার ▲ চেপে Drive দিন');
-          } else if (this.save.fuel <= 0.1 || m.engineTemp >= 118 || this.save.parts.engine <= 10 || m.battery <= 5) {
+          } else if (this.save.fuel <= 0.1 || m.engineTemp >= 120 || this.save.parts.engine <= 5 || m.battery <= 5) {
             this._driveBlockHintTime = nowMs;
             this.showToast('🔧 Engine stopped! Tap 🆘 SOS for emergency repair / fuel');
           }
@@ -2905,6 +3339,9 @@
 
       // Gauges & Telemetry Counters
       document.getElementById('hud-speed').textContent = `${stepRes.speedKmh}`;
+      if (stepRes.acc) {
+        this.updateAccButton(stepRes.acc);
+      }
       const gearLabel =
         this.save.settings.transmission === 'auto'
           ? (this.physics.gear === 'R' ? 'R' : this.physics.autoDriveMode === 'N' ? 'N' : `D${this.physics.gear}`)
@@ -3199,14 +3636,19 @@
       this.world.update(this.elapsed, dt, this.physics.x, this.physics.z);
 
       const rainy = envState.rainIntensity > 0.08;
+      const trafficLightsOn = Boolean(envState.streetLightsActive || envState.rainIntensity > 0.35);
       if (isDriving) {
-        this.traffic.update(dt, this.physics, this.sound);
+        this.physics.isHorning = Boolean(this.input.horn);
+        this.traffic.update(dt, this.physics, this.sound, trafficLightsOn);
+        const trafficAhead = this.physics.accEnabled ? this.detectTrafficAhead() : null;
 
+        const busSpec = this.getSelectedBusSpec();
+        const paxLoadRatio = (this.passengers.onboard.length || 0) / Math.max(1, busSpec.seatCapacity || 28);
         const mechMods = this.mechanics.getPhysicsModifiers(this.save.fuel);
         const stepRes = this.physics.step(
           dt,
           this.input,
-          this.getSelectedBusSpec(),
+          busSpec,
           this.save.upgrades,
           this.save.settings.sensitivity,
           this.save.settings.transmission,
@@ -3214,8 +3656,26 @@
           surfaceInfo,
           rainy,
           mechMods,
-          envState
+          envState,
+          trafficAhead,
+          paxLoadRatio
         );
+
+        const roadBound = this.world.constrainToRoad(this.physics.x, this.physics.z, 1.15);
+        const curbHit = this.physics.applyRoadBoundary(roadBound, dt);
+        if (curbHit.hit && curbHit.intensity > 2.6 && (this.elapsed - (this.lastRoadEdgeToastAt || -10)) > 4.2) {
+          this.lastRoadEdgeToastAt = this.elapsed;
+          this.showToast('🛣️ গাড়িটি শুধু পাকা ও নির্ধারিত রাস্তায় চলবে!');
+        }
+
+        if (stepRes.acc && stepRes.acc.disengagedReason) {
+          const reason = stepRes.acc.disengagedReason;
+          if (reason === 'offroad') {
+            this.showToast('🛣️ কাঁচা রাস্তায় নামায় ACC বন্ধ হয়েছে');
+          } else if (reason === 'brake' || reason === 'handbrake') {
+            this.showToast('🛣️ ব্রেক চাপায় Cruise Control বন্ধ হয়েছে');
+          }
+        }
 
         if (surfaceInfo.onSpeedBump && !this.prevBumpFlag && stepRes.speedKmh > 18) {
           this.sound.playSuspensionThud();
@@ -3278,6 +3738,8 @@
         const trafficImpact = this.traffic.checkPlayerCollisions(this.physics);
         if (trafficImpact > maxImpact) {
           maxImpact = trafficImpact;
+          hitX = typeof this.traffic.lastHitX === 'number' ? this.traffic.lastHitX : hitX;
+          hitZ = typeof this.traffic.lastHitZ === 'number' ? this.traffic.lastHitZ : hitZ;
           hitCause = 'Traffic Vehicle Collision';
         }
         if (eventRes.barrelImpact > maxImpact) {
@@ -3305,6 +3767,12 @@
           }
         }
 
+        const postHitBound = this.world.constrainToRoad(this.physics.x, this.physics.z, 1.15);
+        if (postHitBound && postHitBound.clamped) {
+          this.physics.x = postHitBound.x;
+          this.physics.z = postHitBound.z;
+        }
+
         // Passengers Boarding / Alighting & Ticket Collection
         const paxState = this.passengers.update(
           dt,
@@ -3325,18 +3793,20 @@
               const stopLabel = stop ? (stop.nameBn || stop.nameEn) : 'স্টপ';
               this.showToast(`👋 যাত্রী ${stopLabel}-এ নেমেছেন`);
             }
-          }
+          },
+          busSpec
         );
 
-        // Traffic Police Enforcement
-        const policeState = this.police.update(dt, this.elapsed, this.physics, surfaceInfo, this.sound);
+        // Traffic Police Enforcement (BRTA Road Transport Act)
+        const policeState = this.police.update(dt, this.elapsed, this.physics, surfaceInfo, this.sound, envState, Boolean(this.input.horn));
+        this.lastPoliceState = policeState;
         if (policeState.fineIssued) {
           const fineAmt = Math.min(this.save.taka, policeState.fineIssued.amount);
           this.save.taka -= fineAmt;
           this.sessionFines += fineAmt;
           this.mechanics.logEconomy('expense', `Police Fine: ${policeState.fineIssued.reason}`, fineAmt);
           if (this.dialogue) this.dialogue.onPoliceWarning(policeState.fineIssued.reason);
-          this.showToast(`🚨 ${policeState.fineIssued.reason}! Fined -৳ ${fineAmt}`);
+          this.showToast(`🚨 ${policeState.fineIssued.reason}! জরিমানা -৳ ${fineAmt}`);
           this.vibrate(90);
         }
 
@@ -3400,7 +3870,7 @@
         }
         this.updateMissionAndHUD(stepRes, paxState, policeState, surfaceInfo, eventRes);
       } else if (this.mode === 'menu') {
-        this.traffic.update(dt, null, null);
+        this.traffic.update(dt, null, null, trafficLightsOn);
         this.sound.updateEnvironmentAudio(dt, {
           isDriving: false,
           rainIntensity: envState.rainIntensity,
@@ -3447,6 +3917,7 @@
       }
 
       this.updateCamera(dt);
+      this.updateCinematicLook(envState, this.mode !== 'menu' ? this.lastPoliceState : null);
       this.renderer.render(this.scene, this.camera);
     }
   }

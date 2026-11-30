@@ -24,7 +24,10 @@
       this.cabinGain = null;
       this.hornOsc1 = null;
       this.hornOsc2 = null;
+      this.hornOscs = [];
       this.hornGain = null;
+      this._hornMelodyTimer = null;
+      this.hornType = 'air';
       this.enabled = true;
       this.volume = 0.8;
       this.initialized = false;
@@ -33,6 +36,14 @@
       this.streetChatterTimer = 2.4;
       this.bridgeDistAccum = 0;
       this.paxCount = 0;
+    }
+
+    setHornType(type) {
+      if (type === 'air' || type === 'pipe' || type === 'melody') {
+        this.hornType = type;
+      } else {
+        this.hornType = 'air';
+      }
     }
 
     init() {
@@ -427,57 +438,127 @@
       src.stop(now + 1.48);
     }
 
-    startHorn() {
+    startHorn(overrideType) {
       this.init();
-      if (!this.initialized || !this.enabled || this.horning) return;
+      if (!this.initialized || !this.enabled || !this.ctx) return;
+      if (this.horning) return;
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
       this.horning = true;
+      const mode = overrideType || this.hornType || 'air';
       const now = this.ctx.currentTime;
 
-      this.hornGain = this.ctx.createGain();
-      this.hornGain.gain.setValueAtTime(0.001, now);
-      this.hornGain.gain.linearRampToValueAtTime(0.32, now + 0.04);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
 
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.value = 620;
-      filter.Q.value = 1.2;
+      const toneFilter = this.ctx.createBiquadFilter();
+      toneFilter.type = 'lowpass';
+      toneFilter.frequency.value = mode === 'pipe' ? 980 : mode === 'melody' ? 1680 : 1480;
+      toneFilter.Q.value = 1.1;
 
-      this.hornOsc1 = this.ctx.createOscillator();
-      this.hornOsc1.type = 'sawtooth';
-      this.hornOsc1.frequency.value = 277.18;
+      const brassRes = this.ctx.createBiquadFilter();
+      brassRes.type = 'peaking';
+      brassRes.frequency.value = mode === 'pipe' ? 420 : 650;
+      brassRes.Q.value = 1.3;
+      brassRes.gain.value = 4.5;
 
-      this.hornOsc2 = this.ctx.createOscillator();
-      this.hornOsc2.type = 'sawtooth';
-      this.hornOsc2.frequency.value = 349.23;
+      toneFilter.connect(brassRes);
+      brassRes.connect(gain);
+      gain.connect(this.masterGain);
 
-      this.hornOsc1.connect(filter);
-      this.hornOsc2.connect(filter);
-      filter.connect(this.hornGain);
-      this.hornGain.connect(this.masterGain);
+      this.hornGain = gain;
+      this.hornOscs = [];
 
-      this.hornOsc1.start(now);
-      this.hornOsc2.start(now);
+      if (mode === 'melody') {
+        gain.gain.linearRampToValueAtTime(0.24, now + 0.035);
+        const notes = [349.23, 440.0, 523.25, 440.0, 392.0, 523.25, 587.33, 440.0];
+        let stepIdx = 0;
+        const oMain = this.ctx.createOscillator();
+        const oSub = this.ctx.createOscillator();
+        oMain.type = 'sawtooth';
+        oSub.type = 'triangle';
+        oMain.frequency.setValueAtTime(notes[0], now);
+        oSub.frequency.setValueAtTime(notes[0] * 0.5, now);
+        oMain.connect(toneFilter);
+        oSub.connect(toneFilter);
+        oMain.start(now);
+        oSub.start(now);
+        this.hornOscs.push(oMain, oSub);
+        this.hornOsc1 = oMain;
+        this.hornOsc2 = oSub;
+
+        this._hornMelodyTimer = setInterval(() => {
+          if (!this.horning || !this.ctx || !this.hornGain) return;
+          stepIdx = (stepIdx + 1) % notes.length;
+          const t = this.ctx.currentTime;
+          const f = notes[stepIdx];
+          oMain.frequency.setTargetAtTime(f, t, 0.014);
+          oSub.frequency.setTargetAtTime(f * 0.5, t, 0.014);
+          this.hornGain.gain.setValueAtTime(0.15, t);
+          this.hornGain.gain.linearRampToValueAtTime(0.25, t + 0.03);
+        }, 145);
+      } else {
+        const freqs = mode === 'pipe'
+          ? [196.0, 246.94, 392.0]
+          : [277.18, 349.23, 554.37];
+        const targetGain = mode === 'pipe' ? 0.30 : 0.27;
+        gain.gain.linearRampToValueAtTime(targetGain, now + 0.045);
+
+        freqs.forEach((f, idx) => {
+          const osc = this.ctx.createOscillator();
+          osc.type = idx === 2 ? 'triangle' : 'sawtooth';
+          osc.frequency.setValueAtTime(f * 0.96, now);
+          osc.frequency.exponentialRampToValueAtTime(f, now + 0.045);
+          if (idx === 2) {
+            const subG = this.ctx.createGain();
+            subG.gain.value = 0.28;
+            osc.connect(subG);
+            subG.connect(toneFilter);
+          } else {
+            osc.connect(toneFilter);
+          }
+          osc.start(now);
+          this.hornOscs.push(osc);
+        });
+        this.hornOsc1 = this.hornOscs[0] || null;
+        this.hornOsc2 = this.hornOscs[1] || null;
+      }
     }
 
     stopHorn() {
-      if (!this.horning || !this.ctx) return;
+      if (this._hornMelodyTimer) {
+        clearInterval(this._hornMelodyTimer);
+        this._hornMelodyTimer = null;
+      }
+      if (!this.horning || !this.ctx) {
+        this.horning = false;
+        return;
+      }
       this.horning = false;
       const now = this.ctx.currentTime;
       const g = this.hornGain;
-      const o1 = this.hornOsc1;
-      const o2 = this.hornOsc2;
+      const oscs = this.hornOscs ? this.hornOscs.slice() : [];
       if (g) {
-        g.gain.setTargetAtTime(0.0001, now, 0.04);
+        g.gain.setTargetAtTime(0.0001, now, 0.045);
       }
       setTimeout(() => {
-        try {
-          if (o1) o1.stop();
-          if (o2) o2.stop();
-        } catch (_) {}
-      }, 140);
+        oscs.forEach((osc) => {
+          try {
+            if (osc) osc.stop();
+          } catch (_) {}
+        });
+      }, 160);
+      this.hornOscs = [];
       this.hornOsc1 = null;
       this.hornOsc2 = null;
       this.hornGain = null;
+    }
+
+    playHornPreview(type) {
+      this.stopHorn();
+      this.startHorn(type);
+      setTimeout(() => this.stopHorn(), 260);
     }
 
     playTone(freq, duration, type = 'sine', gainVal = 0.15) {

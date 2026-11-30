@@ -610,20 +610,191 @@
       return newlyUnlocked;
     }
 
-    claimDailyReward() {
+    getLocalDateKey(dateObj) {
+      const d = dateObj || new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    ensureDailyMissionState() {
       const p = this.save.progression;
-      const today = new Date().toISOString().slice(0, 10);
-      if (p.lastDailyClaimDate === today) {
-        return { ok: false, msg: 'Today’s daily reward has already been claimed. Come back tomorrow!' };
+      const today = this.getLocalDateKey();
+      const yesterday = this.getLocalDateKey(new Date(Date.now() - 86400000));
+      if (!p.dailyMission || typeof p.dailyMission !== 'object') {
+        p.dailyMission = {
+          date: '',
+          loginBonusClaimed: false,
+          firstTripCompleted: false,
+          firstTripBonusClaimed: false,
+          loginReward: null,
+          tripReward: null,
+          unseenReward: false,
+          rewardLog: []
+        };
       }
-      p.dailyStreak = (p.dailyStreak || 0) + 1;
-      p.lastDailyClaimDate = today;
-      const bonus = 1500 + Math.min(7, p.dailyStreak) * 600;
-      this.save.taka += bonus;
-      this.awardXP(150);
-      this.mechanics.logEconomy('income', `Daily Login Reward (Day ${p.dailyStreak})`, bonus);
+      if (!Array.isArray(p.dailyMission.rewardLog)) p.dailyMission.rewardLog = [];
+
+      const dm = p.dailyMission;
+      if (dm.date !== today) {
+        if (p.lastDailyClaimDate && p.lastDailyClaimDate !== today && p.lastDailyClaimDate !== yesterday) {
+          p.dailyStreak = 0;
+        }
+        dm.date = today;
+        dm.loginBonusClaimed = false;
+        dm.firstTripCompleted = false;
+        dm.firstTripBonusClaimed = false;
+        dm.loginReward = null;
+        dm.tripReward = null;
+        // Backwards compatibility if player already claimed via legacy date today
+        if (p.lastDailyClaimDate === today) {
+          dm.loginBonusClaimed = true;
+        }
+      }
+      return dm;
+    }
+
+    rollRandomDailyBonus(kind, streak) {
+      const r = Math.random();
+      let tier = 'STANDARD';
+      let tierLabel = 'Daily Bonus';
+      let badgeClass = '';
+      let mult = 1.0;
+      if (r < 0.14) {
+        tier = 'JACKPOT';
+        tierLabel = 'Jackpot Roll';
+        badgeClass = 'badge-amber';
+        mult = 1.75;
+      } else if (r < 0.46) {
+        tier = 'GOLDEN';
+        tierLabel = 'Lucky Roll';
+        badgeClass = 'badge-blue';
+        mult = 1.3;
+      }
+
+      const streakLvl = Math.min(7, Math.max(1, streak || 1));
+      const isTrip = kind === 'first_trip';
+      const baseTaka = isTrip
+        ? 2400 + Math.floor(Math.random() * 2201)
+        : 1200 + Math.floor(Math.random() * 1401);
+      const streakExtra = streakLvl * (isTrip ? 450 : 350);
+      const taka = Math.round(((baseTaka + streakExtra) * mult) / 50) * 50;
+      const baseXp = isTrip
+        ? 180 + Math.floor(Math.random() * 121)
+        : 90 + Math.floor(Math.random() * 81);
+      const xp = Math.round(baseXp * mult);
+
+      let perkLabel = '';
+      const perkRoll = Math.random();
+      if (perkRoll < 0.35) {
+        this.save.fuel = Math.min(100, (this.save.fuel || 0) + (isTrip ? 20 : 15));
+        perkLabel = isTrip ? '+20% Fuel Voucher' : '+15% Fuel Top-Up';
+      } else if (perkRoll < 0.65) {
+        if (this.save.parts) {
+          const boost = isTrip ? 15 : 10;
+          this.save.parts.engine = Math.min(100, (this.save.parts.engine ?? 100) + boost);
+          this.save.parts.radiator = Math.min(100, (this.save.parts.radiator ?? 100) + boost);
+          this.mechanics.syncOverallHealth();
+        }
+        perkLabel = isTrip ? '+15% Engine Tune-Up' : '+10% Engine Tune-Up';
+      } else if (tier === 'JACKPOT') {
+        this.save.company.reputation = Math.min(100, (this.save.company.reputation || 74) + 2);
+        perkLabel = '+2% Company Rep';
+      }
+
+      return {
+        kind,
+        title: isTrip ? 'First Trip of the Day' : 'Daily Login Mission',
+        tier,
+        tierLabel,
+        badgeClass,
+        taka,
+        xp,
+        perkLabel,
+        date: this.getLocalDateKey(),
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+    }
+
+    claimDailyLoginMission() {
+      const p = this.save.progression;
+      const dm = this.ensureDailyMissionState();
+      if (dm.loginBonusClaimed) {
+        return { ok: false, alreadyClaimed: true, msg: 'Today’s daily login reward has already been claimed. Complete a trip or come back tomorrow!' };
+      }
+
+      const today = this.getLocalDateKey();
+      if (p.lastDailyClaimDate !== today) {
+        p.dailyStreak = (p.dailyStreak || 0) + 1;
+        p.lastDailyClaimDate = today;
+      }
+
+      const reward = this.rollRandomDailyBonus('login', p.dailyStreak);
+      this.save.taka += reward.taka;
+      this.awardXP(reward.xp);
+      this.mechanics.logEconomy('income', `Daily Login Bonus (${reward.tierLabel} • Day ${p.dailyStreak})`, reward.taka);
+
+      dm.loginBonusClaimed = true;
+      dm.loginReward = reward;
+      dm.unseenReward = true;
+      dm.rewardLog.unshift(reward);
+      if (dm.rewardLog.length > 12) dm.rewardLog.length = 12;
+
       persistSave(this.save);
-      return { ok: true, msg: `🎁 Claimed Day ${p.dailyStreak} Reward: +৳ ${bonus.toLocaleString()} & +150 XP!` };
+      const perkNote = reward.perkLabel ? ` • ${reward.perkLabel}` : '';
+      return {
+        ok: true,
+        reward,
+        msg: `🎁 Daily Login (${reward.tierLabel}): +৳${reward.taka.toLocaleString()} & +${reward.xp} XP${perkNote}!`
+      };
+    }
+
+    claimFirstTripDailyMission() {
+      const p = this.save.progression;
+      const dm = this.ensureDailyMissionState();
+      dm.firstTripCompleted = true;
+      if (dm.firstTripBonusClaimed) {
+        persistSave(this.save);
+        return { ok: false, alreadyClaimed: true, msg: 'Today’s first-trip bonus has already been claimed.' };
+      }
+
+      const today = this.getLocalDateKey();
+      if (p.lastDailyClaimDate !== today) {
+        p.dailyStreak = (p.dailyStreak || 0) + 1;
+        p.lastDailyClaimDate = today;
+      }
+
+      const reward = this.rollRandomDailyBonus('first_trip', p.dailyStreak);
+      this.save.taka += reward.taka;
+      this.awardXP(reward.xp);
+      this.mechanics.logEconomy('income', `Daily 1st Trip Bonus (${reward.tierLabel})`, reward.taka);
+
+      dm.firstTripBonusClaimed = true;
+      dm.tripReward = reward;
+      dm.unseenReward = true;
+      dm.rewardLog.unshift(reward);
+      if (dm.rewardLog.length > 12) dm.rewardLog.length = 12;
+
+      persistSave(this.save);
+      const perkNote = reward.perkLabel ? ` • ${reward.perkLabel}` : '';
+      return {
+        ok: true,
+        reward,
+        msg: `🏁 1st Trip Daily Bonus (${reward.tierLabel}): +৳${reward.taka.toLocaleString()} & +${reward.xp} XP${perkNote}!`
+      };
+    }
+
+    claimDailyReward() {
+      return this.claimDailyLoginMission();
+    }
+
+    markDailyRewardsSeen() {
+      const dm = this.ensureDailyMissionState();
+      if (dm.unseenReward) {
+        dm.unseenReward = false;
+        persistSave(this.save);
+      }
     }
   }
 

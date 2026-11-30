@@ -6,18 +6,22 @@
       id: 'green_line',
       name: 'Green Line Express',
       model: 'Scania K410 Double-Axle Coach',
-      busType: 'Intercity',
+      busType: 'Intercity AC',
       routeBn: 'ঢাকা - চট্টগ্রাম',
       routeEn: 'Dhaka - Chattogram',
       plateBn: 'ঢাকা মেট্রো-ব ১১-৪৮২৯',
       primaryColor: '#0c7c48',
-      secondaryColor: '#f8fafc',
+      secondaryColor: '#e2ece6',
       stripeColor: '#dc2626',
       topSpeedKmh: 118,
       accelPower: 1.0,
       brakePower: 1.0,
       handling: 1.0,
       fuelCapacity: 100,
+      tankLiters: 320,
+      fuelType: 'diesel',
+      fareRatePerKm: 3.40,
+      minFare: 80,
       seatCapacity: 28,
       price: 0
     },
@@ -30,13 +34,17 @@
       routeEn: 'Dhaka - Sylhet',
       plateBn: 'ঢাকা মেট্রো-ব ১৪-২২০৭',
       primaryColor: '#d9480f',
-      secondaryColor: '#fff7ed',
+      secondaryColor: '#efe6dc',
       stripeColor: '#1e3a8a',
       topSpeedKmh: 112,
       accelPower: 1.05,
       brakePower: 0.96,
       handling: 1.08,
       fuelCapacity: 100,
+      tankLiters: 280,
+      fuelType: 'diesel',
+      fareRatePerKm: 2.20,
+      minFare: 30,
       seatCapacity: 32,
       price: 0
     },
@@ -49,13 +57,17 @@
       routeEn: 'Dhaka - Gazipur',
       plateBn: 'ঢাকা মেট্রো-স ১১-০৮৪২',
       primaryColor: '#0284c7',
-      secondaryColor: '#f0f9ff',
+      secondaryColor: '#e0ecf4',
       stripeColor: '#facc15',
       topSpeedKmh: 96,
       accelPower: 1.02,
       brakePower: 1.04,
       handling: 1.12,
       fuelCapacity: 90,
+      tankLiters: 180,
+      fuelType: 'cng',
+      fareRatePerKm: 2.45,
+      minFare: 15,
       seatCapacity: 36,
       price: 8500
     },
@@ -68,13 +80,17 @@
       routeEn: 'Dhaka - Mymensingh',
       plateBn: 'ঢাকা মেট্রো-ব ১৫-৭৭৩১',
       primaryColor: '#1d4ed8',
-      secondaryColor: '#f1f5f9',
+      secondaryColor: '#e2e8f0',
       stripeColor: '#f59e0b',
       topSpeedKmh: 124,
       accelPower: 1.12,
       brakePower: 1.05,
       handling: 1.04,
       fuelCapacity: 115,
+      tankLiters: 320,
+      fuelType: 'diesel',
+      fareRatePerKm: 3.50,
+      minFare: 80,
       seatCapacity: 30,
       price: 12000
     },
@@ -87,13 +103,17 @@
       routeEn: 'Dhaka - Khulna',
       plateBn: 'ঢাকা মেট্রো-ব ১৯-৯১০৪',
       primaryColor: '#9f1239',
-      secondaryColor: '#fff1f2',
+      secondaryColor: '#efe2e5',
       stripeColor: '#10b981',
       topSpeedKmh: 130,
       accelPower: 1.18,
       brakePower: 1.12,
       handling: 1.1,
       fuelCapacity: 120,
+      tankLiters: 360,
+      fuelType: 'diesel',
+      fareRatePerKm: 4.10,
+      minFare: 120,
       seatCapacity: 28,
       price: 22000
     },
@@ -106,13 +126,17 @@
       routeEn: 'Dhaka - Cumilla',
       plateBn: 'ঢাকা মেট্রো-ব ২১-৩৫০৮',
       primaryColor: '#b91c1c',
-      secondaryColor: '#fef2f2',
+      secondaryColor: '#ede2e2',
       stripeColor: '#fbbf24',
       topSpeedKmh: 104,
       accelPower: 0.96,
       brakePower: 1.06,
       handling: 0.92,
       fuelCapacity: 135,
+      tankLiters: 260,
+      fuelType: 'diesel',
+      fareRatePerKm: 2.35,
+      minFare: 25,
       seatCapacity: 48,
       isDoubleDecker: true,
       price: 36000
@@ -126,13 +150,17 @@
       routeEn: "Dhaka - Cox's Bazar",
       plateBn: 'ঢাকা মেট্রো-ব ২৩-৬৪১২',
       primaryColor: '#4338ca',
-      secondaryColor: '#eef2ff',
+      secondaryColor: '#e2e6f2',
       stripeColor: '#34d399',
       topSpeedKmh: 128,
       accelPower: 1.16,
       brakePower: 1.1,
       handling: 1.05,
       fuelCapacity: 140,
+      tankLiters: 380,
+      fuelType: 'diesel',
+      fareRatePerKm: 4.95,
+      minFare: 180,
       seatCapacity: 26,
       isSleeper: true,
       price: 44000
@@ -146,13 +174,17 @@
       routeEn: 'Dhaka - Rajshahi',
       plateBn: 'ঢাকা মেট্রো-ই ২৫-৯৯০১',
       primaryColor: '#059669',
-      secondaryColor: '#ecfdf5',
+      secondaryColor: '#dff0e9',
       stripeColor: '#06b6d4',
       topSpeedKmh: 126,
       accelPower: 1.24,
       brakePower: 1.18,
       handling: 1.14,
       fuelCapacity: 150,
+      tankLiters: 240,
+      fuelType: 'ev',
+      fareRatePerKm: 2.80,
+      minFare: 40,
       seatCapacity: 34,
       isElectric: true,
       price: 52000
@@ -166,13 +198,17 @@
       routeEn: "Dhaka - Panchagarh - Cox's Bazar",
       plateBn: 'ঢাকা মেট্রো-ব ২৭-৭৭০০',
       primaryColor: '#0f172a',
-      secondaryColor: '#f8fafc',
+      secondaryColor: '#e2e8f0',
       stripeColor: '#f59e0b',
       topSpeedKmh: 162,
       accelPower: 1.54,
       brakePower: 1.26,
       handling: 1.18,
       fuelCapacity: 175,
+      tankLiters: 400,
+      fuelType: 'diesel',
+      fareRatePerKm: 4.40,
+      minFare: 150,
       seatCapacity: 36,
       price: 58000
     }
@@ -242,8 +278,8 @@
       : [fromId, toId];
     const stats = computeRouteStats(stops);
     const totalKm = roadPath && roadPath.totalKm ? Math.max(4, Math.round(roadPath.totalKm)) : stats.totalKm;
-    const ticketPrice = Math.max(150, Math.min(2600, Math.round((85 + totalKm * 2.05) / 10) * 10));
-    const rewardTaka = Math.max(2400, Math.round((1200 + totalKm * 36 + stats.totalToll * 1.4) / 100) * 100);
+    const ticketPrice = Math.max(80, Math.min(3200, Math.round((45 + totalKm * 2.85) / 10) * 10));
+    const rewardTaka = Math.max(2800, Math.round((1600 + totalKm * 38 + stats.totalToll * 1.45) / 100) * 100);
     const viaPreview = stops.length > 2
       ? stops.slice(1, Math.min(stops.length - 1, 5)).map((s) => (BANGLADESH_LOCATIONS[s] ? BANGLADESH_LOCATIONS[s].nameEn : s)).join(', ')
       : 'Direct Highway';
@@ -349,7 +385,19 @@
     { id: 'full', name: 'Complete Full Coach Service', parts: 'ALL', baseCost: 3200 }
   ];
 
-  const FUEL_PRICES = { diesel: 105, petrol: 125 };
+  // Bangladesh BPC Fuel & BPDB EV Fast-Charging Rates (BDT)
+  const FUEL_PRICES = { diesel: 105, petrol: 122, octane: 126, cng: 43, ev: 14 };
+
+  // Bangladesh BRTA Motor Vehicle Speed Limit Guidelines 2024 (Heavy Passenger Bus)
+  const BD_SPEED_LIMITS = {
+    expressway: 80,
+    highway: 80,
+    regional: 70,
+    bridge: 60,
+    city: 40,
+    village: 40,
+    silentZone: 30
+  };
 
   // Phase 5 Catalogs
   const COMPANY_LOGOS = ['🦅', '🐅', '🌿', '👑', '⚡', '🌉', '🚌', '🛡️'];
@@ -403,21 +451,21 @@
   ];
 
   const QUALITY_PRESETS = {
-    low: { maxPixelRatio: 1.0, shadows: false, shadowMapSize: 512, fogFar: 280, streamRadius: 430, trafficCount: 14, treeDensity: 0.55, shadowQuality: 'off', reflectionQuality: 'low', textureQuality: 'low', particles: 0.35, targetFps: 30 },
-    medium: { maxPixelRatio: 1.35, shadows: true, shadowMapSize: 1024, fogFar: 420, streamRadius: 620, trafficCount: 20, treeDensity: 0.85, shadowQuality: 'medium', reflectionQuality: 'medium', textureQuality: 'medium', particles: 0.65, targetFps: 45 },
-    high: { maxPixelRatio: 1.85, shadows: true, shadowMapSize: 2048, fogFar: 580, streamRadius: 820, trafficCount: 26, treeDensity: 1.0, shadowQuality: 'high', reflectionQuality: 'high', textureQuality: 'high', particles: 0.9, targetFps: 60 },
-    ultra: { maxPixelRatio: 2.2, shadows: true, shadowMapSize: 2048, fogFar: 740, streamRadius: 1050, trafficCount: 32, treeDensity: 1.0, shadowQuality: 'high', reflectionQuality: 'high', textureQuality: 'high', particles: 1.0, targetFps: 60 }
+    low: { maxPixelRatio: 1.0, shadows: false, shadowMapSize: 512, fogFar: 320, streamRadius: 460, trafficCount: 14, treeDensity: 0.55, shadowQuality: 'off', reflectionQuality: 'low', textureQuality: 'low', particles: 0.35, targetFps: 30 },
+    medium: { maxPixelRatio: 1.6, shadows: true, shadowMapSize: 1536, fogFar: 520, streamRadius: 740, trafficCount: 22, treeDensity: 0.9, shadowQuality: 'medium', reflectionQuality: 'medium', textureQuality: 'medium', particles: 0.72, targetFps: 45 },
+    high: { maxPixelRatio: 2.0, shadows: true, shadowMapSize: 2048, fogFar: 680, streamRadius: 900, trafficCount: 28, treeDensity: 1.0, shadowQuality: 'high', reflectionQuality: 'high', textureQuality: 'high', particles: 0.95, targetFps: 60 },
+    ultra: { maxPixelRatio: 2.35, shadows: true, shadowMapSize: 2048, fogFar: 860, streamRadius: 1100, trafficCount: 34, treeDensity: 1.0, shadowQuality: 'high', reflectionQuality: 'high', textureQuality: 'high', particles: 1.0, targetFps: 60 }
   };
 
   const TIME_PRESETS = {
-    early_morning: { label: 'Early Morning', clock: 5.3, skyTop: '#1e293b', skyBottom: '#93c5fd', fogColor: '#cbd5e1', sunColor: '#fed7aa', sunIntensity: 0.55, hemiSky: '#93c5fd', hemiGround: '#1e3a2f', hemiIntensity: 0.48, isDark: true },
-    sunrise: { label: 'Sunrise', clock: 6.4, skyTop: '#3b82f6', skyBottom: '#fdba74', fogColor: '#fed7aa', sunColor: '#ffedd5', sunIntensity: 0.98, hemiSky: '#fed7aa', hemiGround: '#365314', hemiIntensity: 0.65, isDark: false },
-    morning: { label: 'Morning', clock: 9.2, skyTop: '#38bdf8', skyBottom: '#e0f2fe', fogColor: '#d9eef7', sunColor: '#fffbeb', sunIntensity: 1.28, hemiSky: '#bae6fd', hemiGround: '#3d5e3a', hemiIntensity: 0.74, isDark: false },
-    afternoon: { label: 'Afternoon', clock: 14.0, skyTop: '#1d4ed8', skyBottom: '#bae6fd', fogColor: '#bfe3f7', sunColor: '#fffbeb', sunIntensity: 1.48, hemiSky: '#e0f2fe', hemiGround: '#3b6633', hemiIntensity: 0.82, isDark: false },
-    golden_hour: { label: 'Golden Hour', clock: 17.1, skyTop: '#1e3a8a', skyBottom: '#fbbf24', fogColor: '#fde68a', sunColor: '#fcd34d', sunIntensity: 1.2, hemiSky: '#fde68a', hemiGround: '#422006', hemiIntensity: 0.68, isDark: false },
-    sunset: { label: 'Sunset', clock: 18.2, skyTop: '#312e81', skyBottom: '#f97316', fogColor: '#d97757', sunColor: '#fb923c', sunIntensity: 0.88, hemiSky: '#fdba74', hemiGround: '#2f293b', hemiIntensity: 0.54, isDark: true },
-    evening: { label: 'Evening', clock: 19.6, skyTop: '#0f172a', skyBottom: '#334155', fogColor: '#1e293b', sunColor: '#93c5fd', sunIntensity: 0.42, hemiSky: '#475569', hemiGround: '#0f172a', hemiIntensity: 0.4, isDark: true },
-    night: { label: 'Midnight', clock: 23.5, skyTop: '#020617', skyBottom: '#0f172a', fogColor: '#091122', sunColor: '#bae6fd', sunIntensity: 0.34, hemiSky: '#334155', hemiGround: '#08100d', hemiIntensity: 0.34, isDark: true }
+    early_morning: { label: 'Early Morning', clock: 5.3, skyTop: '#1d2b45', skyBottom: '#9b7b94', fogColor: '#8d8ca6', sunColor: '#ebb58a', sunIntensity: 0.54, hemiSky: '#8c92b0', hemiGround: '#243528', hemiIntensity: 0.45, isDark: true },
+    sunrise: { label: 'Sunrise', clock: 6.4, skyTop: '#2e5996', skyBottom: '#e3966e', fogColor: '#d19d84', sunColor: '#f0bd8d', sunIntensity: 0.92, hemiSky: '#e0ab89', hemiGround: '#394726', hemiIntensity: 0.58, isDark: false },
+    morning: { label: 'Morning', clock: 9.2, skyTop: '#22659e', skyBottom: '#8fb9cf', fogColor: '#9dbdc9', sunColor: '#f0d8b4', sunIntensity: 1.06, hemiSky: '#9ec0d1', hemiGround: '#394a31', hemiIntensity: 0.62, isDark: false },
+    afternoon: { label: 'Afternoon', clock: 14.0, skyTop: '#1f5691', skyBottom: '#88b2c7', fogColor: '#96b5c4', sunColor: '#eed6b2', sunIntensity: 1.14, hemiSky: '#a1c0cf', hemiGround: '#37482d', hemiIntensity: 0.64, isDark: false },
+    golden_hour: { label: 'Golden Hour', clock: 17.1, skyTop: '#283c75', skyBottom: '#df8c52', fogColor: '#cc986a', sunColor: '#e8ad5c', sunIntensity: 1.02, hemiSky: '#dfa876', hemiGround: '#3b2618', hemiIntensity: 0.58, isDark: false },
+    sunset: { label: 'Sunset', clock: 18.2, skyTop: '#2d235c', skyBottom: '#d96846', fogColor: '#b56862', sunColor: '#e47c48', sunIntensity: 0.82, hemiSky: '#d48d72', hemiGround: '#292233', hemiIntensity: 0.50, isDark: true },
+    evening: { label: 'Evening', clock: 19.6, skyTop: '#0d162c', skyBottom: '#35385c', fogColor: '#1c243a', sunColor: '#84a5c9', sunIntensity: 0.42, hemiSky: '#4a5373', hemiGround: '#111824', hemiIntensity: 0.37, isDark: true },
+    night: { label: 'Midnight', clock: 23.5, skyTop: '#030712', skyBottom: '#111c30', fogColor: '#0a1322', sunColor: '#96b5cc', sunIntensity: 0.34, hemiSky: '#314159', hemiGround: '#0a100d', hemiIntensity: 0.33, isDark: true }
   };
 
   const WEATHER_PRESETS = {
@@ -493,7 +541,17 @@
       convoysCompleted: 0,
       achievements: [],
       lastDailyClaimDate: '',
-      dailyStreak: 0
+      dailyStreak: 0,
+      dailyMission: {
+        date: '',
+        loginBonusClaimed: false,
+        firstTripCompleted: false,
+        firstTripBonusClaimed: false,
+        loginReward: null,
+        tripReward: null,
+        unseenReward: false,
+        rewardLog: []
+      }
     };
   }
 
@@ -538,6 +596,7 @@
         fpsLimit: 60,
         soundOn: true,
         voiceOn: true,
+        hornType: 'air',
         volume: 80,
         showFps: true,
         sensitivity: 1.0,
@@ -580,7 +639,17 @@
         mechanics: { ...def.mechanics, ...(parsed.mechanics || {}) },
         insurance: { ...def.insurance, ...(parsed.insurance || {}) },
         company: mergedCompany,
-        progression: { ...def.progression, ...(parsed.progression || {}) },
+        progression: {
+          ...def.progression,
+          ...(parsed.progression || {}),
+          dailyMission: {
+            ...def.progression.dailyMission,
+            ...((parsed.progression && parsed.progression.dailyMission) || {}),
+            rewardLog: Array.isArray(parsed.progression && parsed.progression.dailyMission && parsed.progression.dailyMission.rewardLog)
+              ? parsed.progression.dailyMission.rewardLog.slice(0, 12)
+              : []
+          }
+        },
         settings: mergedSettings,
         unlockedBuses: unlocked,
         economyHistory: Array.isArray(parsed.economyHistory) ? parsed.economyHistory.slice(0, 40) : [],
@@ -611,6 +680,7 @@
     UPGRADE_DEFINITIONS,
     REPAIR_SERVICES,
     FUEL_PRICES,
+    BD_SPEED_LIMITS,
     COMPANY_LOGOS,
     COMPANY_FACILITIES,
     STAFF_CANDIDATES,

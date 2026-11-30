@@ -258,24 +258,41 @@
       actor.mesh.visible = true;
     }
 
-    getEstimatedFare(stopId, destId, activeRoute) {
-      if (activeRoute && activeRoute.ticketPrice) {
-        const sCount = Math.max(2, activeRoute.stops ? activeRoute.stops.length - 1 : 3);
-        return Math.max(80, Math.round(activeRoute.ticketPrice / Math.max(1, sCount * 0.55)));
-      }
+    getEstimatedFare(stopId, destId, activeRoute, busSpec = null) {
+      const spec = busSpec || this.lastBusSpec || null;
+      const ratePerKm = (spec && spec.fareRatePerKm) || 2.85;
+      const minFare = (spec && spec.minFare) || 40;
       const Geo = global.BDGeoData;
+      let routeKm = 0;
+
       if (Geo && Geo.BANGLADESH_LOCATIONS && Geo.haversineKm) {
         const a = Geo.BANGLADESH_LOCATIONS[stopId];
         const b = Geo.BANGLADESH_LOCATIONS[destId];
         if (a && b) {
-          const km = Geo.haversineKm(a.lat, a.lon, b.lat, b.lon);
-          return Math.max(60, Math.min(950, Math.round(km * 3.2)));
+          // Bangladesh winding highway road factor ~1.18x over straight-line distance
+          routeKm = Geo.haversineKm(a.lat, a.lon, b.lat, b.lon) * 1.18;
         }
       }
-      return 180;
+
+      if (routeKm > 0) {
+        let brtaFare = Math.max(minFare, Math.round((routeKm * ratePerKm) / 5) * 5);
+        if (activeRoute && activeRoute.ticketPrice) {
+          const sCount = Math.max(2, activeRoute.stops ? activeRoute.stops.length - 1 : 3);
+          const routeSegFare = Math.round(activeRoute.ticketPrice / Math.max(1, sCount * 0.55));
+          brtaFare = Math.max(minFare, Math.round((brtaFare * 0.65 + routeSegFare * 0.35) / 5) * 5);
+        }
+        return Math.min(1800, brtaFare);
+      }
+
+      if (activeRoute && activeRoute.ticketPrice) {
+        const sCount = Math.max(2, activeRoute.stops ? activeRoute.stops.length - 1 : 3);
+        return Math.max(minFare, Math.round((activeRoute.ticketPrice / Math.max(1, sCount * 0.55)) / 5) * 5);
+      }
+      return Math.max(minFare, 160);
     }
 
-    update(dt, busPhysics, busRig, activeRoute, sound, onEvent) {
+    update(dt, busPhysics, busRig, activeRoute, sound, onEvent, busSpec = null) {
+      if (busSpec) this.lastBusSpec = busSpec;
       const clampedDt = Math.min(dt, 0.05);
       if (this.boardCooldown > 0) this.boardCooldown -= clampedDt;
       if (this.alightCooldown > 0) this.alightCooldown -= clampedDt;
@@ -383,7 +400,7 @@
         actor.mesh.visible = false;
         this.boardCooldown = 0.28;
 
-        const fare = this.getEstimatedFare(actor.stopId, actor.destId, activeRoute);
+        const fare = this.getEstimatedFare(actor.stopId, actor.destId, activeRoute, this.lastBusSpec);
         this.onboard.push({ destId: actor.destId, fare });
         this.ticketIncome += fare;
         this.totalBoarded += 1;
@@ -562,8 +579,8 @@
       // Summarize next sample fare for HUD
       const sampleWaiting = waitingList[0];
       const nextFare = sampleWaiting && nearestStop
-        ? this.getEstimatedFare(nearestStop.id, sampleWaiting.destId, activeRoute)
-        : (activeRoute ? activeRoute.ticketPrice : 180);
+        ? this.getEstimatedFare(nearestStop.id, sampleWaiting.destId, activeRoute, this.lastBusSpec)
+        : (activeRoute ? activeRoute.ticketPrice : this.getEstimatedFare(null, null, null, this.lastBusSpec));
 
       return {
         onboardCount: this.onboard.length,

@@ -87,6 +87,13 @@
       this.fineCooldown = 0;
       this.redLightCooldown = 0;
       this.overtakeCooldown = 0;
+      this.wrongSideTimer = 0;
+      this.wrongSideCooldown = 0;
+      this.darkLightsTimer = 0;
+      this.darkLightsCooldown = 0;
+      this.silentHornCooldown = 0;
+      this.alertLevel = 0;
+      this.alertTimer = 0;
 
       this.buildCheckpoints();
       this.buildPatrols();
@@ -144,13 +151,36 @@
       this.fineCooldown = 0;
       this.redLightCooldown = 0;
       this.overtakeCooldown = 0;
+      this.wrongSideTimer = 0;
+      this.wrongSideCooldown = 0;
+      this.darkLightsTimer = 0;
+      this.darkLightsCooldown = 0;
+      this.silentHornCooldown = 0;
+      this.alertLevel = 0;
+      this.alertTimer = 0;
     }
 
-    update(dt, elapsed, busPhysics, surfaceInfo, sound) {
+    raiseAlert(stars = 1) {
+      this.alertLevel = Math.min(3, Math.max(this.alertLevel, 0) + stars);
+      this.alertTimer = 18.0;
+    }
+
+    update(dt, elapsed, busPhysics, surfaceInfo, sound, envState = null, isHornPressed = false) {
       const clampedDt = Math.min(dt, 0.05);
       if (this.fineCooldown > 0) this.fineCooldown -= clampedDt;
       if (this.redLightCooldown > 0) this.redLightCooldown -= clampedDt;
       if (this.overtakeCooldown > 0) this.overtakeCooldown -= clampedDt;
+      if (this.wrongSideCooldown > 0) this.wrongSideCooldown -= clampedDt;
+      if (this.darkLightsCooldown > 0) this.darkLightsCooldown -= clampedDt;
+      if (this.silentHornCooldown > 0) this.silentHornCooldown -= clampedDt;
+
+      if (this.alertTimer > 0) {
+        this.alertTimer -= clampedDt;
+        if (this.alertTimer <= 0 && this.alertLevel > 0) {
+          this.alertLevel = Math.max(0, this.alertLevel - 1);
+          if (this.alertLevel > 0) this.alertTimer = 14.0;
+        }
+      }
 
       const flash = Math.floor(elapsed * 6) % 2 === 0;
 
@@ -179,8 +209,8 @@
       let warning = '';
       let fineIssued = null;
 
-      // 1. Speed Check near Police Checkpoints or Patrol Cars
-      let activeSpeedLimit = surfaceInfo.speedLimit || 80;
+      // 1. BRTA Speed Check near Police Checkpoints, Patrol Cars, or Silent Zones
+      let activeSpeedLimit = (surfaceInfo && surfaceInfo.speedLimit) || 80;
       let nearPolice = false;
 
       for (let i = 0; i < this.checkpoints.length; i++) {
@@ -205,11 +235,12 @@
       }
 
       if (nearPolice && speedKmh > activeSpeedLimit + 8) {
-        warning = `👮 POLICE SPEED CHECK! Limit ${activeSpeedLimit} km/h`;
+        warning = `👮 পুলিশ স্পিড চেক! সীমা ${activeSpeedLimit} কিমি/ঘ`;
         if (speedKmh > activeSpeedLimit + 18 && this.fineCooldown <= 0) {
           this.fineCooldown = 10.0;
           this.finesTotal += 500;
-          fineIssued = { reason: 'Speeding Violation', amount: 500 };
+          this.raiseAlert(1);
+          fineIssued = { reason: 'অতিরিক্ত গতি (BRTA চেকপোস্ট)', amount: 500 };
         }
       }
 
@@ -221,26 +252,71 @@
         if (dx * dx + dz * dz < 42 && speedKmh > 18 && this.redLightCooldown <= 0) {
           this.redLightCooldown = 9.0;
           this.finesTotal += 400;
-          fineIssued = { reason: 'Red Signal Violation', amount: 400 };
+          this.raiseAlert(1);
+          fineIssued = { reason: 'লাল সিগন্যাল অমান্য', amount: 400 };
         } else if (speedKmh > 12) {
-          warning = warning || '🚦 RED SIGNAL — STOP TO AVOID POLICE FINE!';
+          warning = warning || '🚦 লাল বাতি! পুলিশ মামলা এড়াতে থামুন';
         }
       }
 
-      // 3. Illegal Overtaking Detection on Bridges & Checkpoints
-      if ((surfaceInfo.isBridge || nearPolice) && surfaceInfo.surface === 'asphalt' && speedKmh > 16) {
-        // Alignment check: if moving forward with road tangent but on right-hand side (> +1.6m)
+      // 3. Left-hand Bangladesh Drive Rules: Bridge Overtaking & Sustained Wrong-Side Highway Driving
+      if (surfaceInfo && surfaceInfo.surface === 'asphalt' && surfaceInfo.nearestSample && speedKmh > 16) {
         const fx = -Math.sin(busPhysics.yaw);
         const fz = -Math.cos(busPhysics.yaw);
         const dot = fx * surfaceInfo.nearestSample.tx + fz * surfaceInfo.nearestSample.tz;
-        const wrongLane = (dot > 0.5 && surfaceInfo.lateralOffset > 1.7) || (dot < -0.5 && surfaceInfo.lateralOffset < -1.7);
-        if (wrongLane) {
-          warning = '⚠️ NO OVERTAKING ZONE — RETURN TO LEFT LANE!';
+        const onRightSide = (dot > 0.5 && surfaceInfo.lateralOffset > 2.15) || (dot < -0.5 && surfaceInfo.lateralOffset < -2.15);
+
+        if ((surfaceInfo.isBridge || nearPolice) && ((dot > 0.5 && surfaceInfo.lateralOffset > 1.7) || (dot < -0.5 && surfaceInfo.lateralOffset < -1.7))) {
+          warning = '⚠️ সেতু/চেকপোস্টে ওভারটেক নিষিদ্ধ — বাম লেনে ফিরুন!';
           if (this.overtakeCooldown <= 0) {
             this.overtakeCooldown = 9.0;
             this.finesTotal += 350;
-            fineIssued = { reason: 'Illegal Overtaking', amount: 350 };
+            this.raiseAlert(1);
+            fineIssued = fineIssued || { reason: 'সেতু/চেকপোস্টে অবৈধ ওভারটেক', amount: 350 };
           }
+        } else if (onRightSide && speedKmh > 22) {
+          this.wrongSideTimer += clampedDt;
+          warning = warning || '⚠️ উল্টো লেন! বাংলাদেশের নিয়ম অনুযায়ী বাম লেনে চলুন';
+          if (this.wrongSideTimer >= 2.2 && this.wrongSideCooldown <= 0) {
+            this.wrongSideCooldown = 11.0;
+            this.wrongSideTimer = 0;
+            this.finesTotal += 500;
+            this.raiseAlert(1);
+            fineIssued = fineIssued || { reason: 'রং-সাইড (ডান লেনে) ড্রাইভিং', amount: 500 };
+          }
+        } else {
+          this.wrongSideTimer = Math.max(0, this.wrongSideTimer - clampedDt * 2.0);
+        }
+      } else {
+        this.wrongSideTimer = Math.max(0, this.wrongSideTimer - clampedDt * 2.0);
+      }
+
+      // 4. Night / Dense Fog Headlights Rule (BRTA Road Transport Act 2018)
+      const needsLights = !!(envState && (envState.isDark || envState.fogDensity > 0.009));
+      if (needsLights && !busPhysics.headlightsOn && speedKmh > 24 && surfaceInfo && surfaceInfo.surface !== 'grass') {
+        this.darkLightsTimer += clampedDt;
+        warning = warning || '💡 রাত/কুয়াশায় হেডলাইট (L) জ্বালান — না হলে মামলা!';
+        if (this.darkLightsTimer >= 3.2 && this.darkLightsCooldown <= 0) {
+          this.darkLightsCooldown = 12.0;
+          this.darkLightsTimer = 0;
+          this.finesTotal += 300;
+          this.raiseAlert(1);
+          fineIssued = fineIssued || { reason: 'রাতে/কুয়াশায় হেডলাইট বন্ধ রাখা', amount: 300 };
+        }
+      } else {
+        this.darkLightsTimer = Math.max(0, this.darkLightsTimer - clampedDt * 2.5);
+      }
+
+      // 5. Silent Zone Horn Prohibition (Hospitals / Schools / Mosques)
+      if (surfaceInfo && surfaceInfo.isSilentZone) {
+        if (isHornPressed && this.silentHornCooldown <= 0) {
+          this.silentHornCooldown = 10.0;
+          this.finesTotal += 300;
+          this.raiseAlert(1);
+          warning = '🔇 নীরব এলাকা (হাসপাতাল/স্কুল) — হর্ন বাজানো দণ্ডনীয়!';
+          fineIssued = fineIssued || { reason: 'নীরব এলাকায় অযথা হর্ন', amount: 300 };
+        } else if (!warning && speedKmh > 35) {
+          warning = '🔇 নীরব এলাকা: গতি ৩০ কিমি/ঘ ও হর্ন নিষিদ্ধ';
         }
       }
 
@@ -254,7 +330,8 @@
         activeSpeedLimit,
         warning,
         fineIssued,
-        finesTotal: this.finesTotal
+        finesTotal: this.finesTotal,
+        alertLevel: this.alertLevel
       };
     }
   }

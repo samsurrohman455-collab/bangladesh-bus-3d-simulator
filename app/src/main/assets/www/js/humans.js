@@ -975,16 +975,25 @@
     }
   }
 
-  function animateSeatedIdle(mesh, elapsed, seatIndex, roadBounce) {
+  function animateSeatedIdle(mesh, elapsed, seatIndex, roadMotion) {
     if (!mesh || !mesh.userData) return;
     const u = mesh.userData;
     const phase = elapsed + seatIndex * 1.73;
-    const sway = roadBounce || 0;
+    const isObj = roadMotion && typeof roadMotion === 'object';
+    const bounce = isObj ? (roadMotion.bounce || 0) : (roadMotion || 0);
+    const pitch = isObj ? (roadMotion.pitch || 0) : 0;
+    const roll = isObj ? (roadMotion.roll || 0) : 0;
+    const paxSwayX = isObj ? (roadMotion.paxSwayX || 0) : 0;
+    const paxSwayZ = isObj ? (roadMotion.paxSwayZ || 0) : 0;
+    const paxBobY = isObj ? (roadMotion.paxBobY || 0) : 0;
+    const seatWeight = 0.86 + (seatIndex % 4) * 0.09;
+    const seatWave = Math.sin(phase * 2.1 + seatIndex * 0.65) * Math.min(0.035, Math.abs(bounce) * 0.35);
 
-    // Gentle torso breathing + subtle road suspension sway
+    // Soft-body upper-body sway, lateral roll & seat-cushion bobbing
     if (u.torso) {
-      u.torso.rotation.x = Math.sin(phase * 1.45) * 0.018 + sway * 0.45;
-      u.torso.rotation.z = Math.sin(phase * 0.55) * 0.022;
+      u.torso.rotation.x = Math.sin(phase * 1.45) * 0.018 + (paxSwayZ - pitch * 0.85) * seatWeight + bounce * 0.65 + seatWave;
+      u.torso.rotation.z = Math.sin(phase * 0.55) * 0.022 + (paxSwayX - roll * 0.9) * seatWeight + seatWave * 0.6;
+      u.torso.position.y = Math.max(-0.07, Math.min(0.07, paxBobY * seatWeight));
     }
 
     if (u.hasPhone) {
@@ -992,12 +1001,13 @@
       const glanceCycle = Math.sin(phase * 0.32);
       const lookingAtPhone = glanceCycle > -0.58;
       if (u.head) {
-        u.head.rotation.x = lookingAtPhone
+        u.head.rotation.x = (lookingAtPhone
           ? 0.28 + Math.sin(phase * 1.8) * 0.035
-          : 0.02 + Math.sin(phase * 0.9) * 0.04;
+          : 0.02 + Math.sin(phase * 0.9) * 0.04) + paxSwayZ * 0.45 + bounce * 0.45;
         u.head.rotation.y = lookingAtPhone
           ? Math.sin(phase * 0.7) * 0.05
           : (seatIndex % 2 === 0 ? -0.35 : 0.35);
+        u.head.rotation.z = paxSwayX * 0.48;
       }
       if (u.armR) {
         u.armR.rotation.x = lookingAtPhone ? -0.68 + Math.sin(phase * 1.1) * 0.02 : -0.54;
@@ -1015,30 +1025,34 @@
       const sideSign = seatIndex % 2 === 0 ? -1 : 1;
       if (u.head) {
         u.head.rotation.y = sideSign * (0.24 + Math.sin(phase * 0.48) * 0.20);
-        u.head.rotation.x = Math.sin(phase * 0.72) * 0.06;
+        u.head.rotation.x = Math.sin(phase * 0.72) * 0.06 + paxSwayZ * 0.48 + bounce * 0.5;
+        u.head.rotation.z = paxSwayX * 0.52;
       }
       if (u.forearmL) u.forearmL.rotation.x = -0.92 + Math.sin(phase * 0.8) * 0.05;
     } else if (personality === 1) {
       // Conversing / checking neighbor & looking ahead
       if (u.head) {
         u.head.rotation.y = Math.sin(phase * 0.75) * 0.28;
-        u.head.rotation.x = Math.sin(phase * 1.9) * 0.055;
+        u.head.rotation.x = Math.sin(phase * 1.9) * 0.055 + paxSwayZ * 0.45 + bounce * 0.45;
+        u.head.rotation.z = paxSwayX * 0.48;
       }
       if (u.forearmR) {
         u.forearmR.rotation.x = -0.92 + Math.max(0, Math.sin(phase * 1.5)) * 0.16;
       }
     } else if (personality === 2) {
-      // Drowsy traveler gently nodding off & catching balance
+      // Drowsy traveler gently nodding off & catching balance with bus bumps
       const nod = Math.pow(Math.max(0, Math.sin(phase * 0.42)), 2);
       if (u.head) {
-        u.head.rotation.x = 0.05 + nod * 0.24;
+        u.head.rotation.x = 0.05 + nod * 0.24 + paxSwayZ * 0.65 + bounce * 0.7;
         u.head.rotation.y = Math.sin(phase * 0.25) * 0.12;
+        u.head.rotation.z = paxSwayX * 0.62;
       }
     } else {
       // Calm seated gaze
       if (u.head) {
         u.head.rotation.y = Math.sin(phase * 0.52) * 0.18;
-        u.head.rotation.x = Math.sin(phase * 0.9) * 0.04;
+        u.head.rotation.x = Math.sin(phase * 0.9) * 0.04 + paxSwayZ * 0.45 + bounce * 0.45;
+        u.head.rotation.z = paxSwayX * 0.48;
       }
     }
   }

@@ -87,15 +87,22 @@
       this._cStormTint = new THREE.Color('#334155');
       this._cFogTint = new THREE.Color('#cbd5e1');
       this._cDustTint = new THREE.Color('#d6b88d');
-      this._cWaterDay = new THREE.Color('#2b7d8c');
-      this._cWaterSunset = new THREE.Color('#ea580c');
-      this._cWaterNight = new THREE.Color('#0f172a');
-      this._cWaterStorm = new THREE.Color('#334155');
+      this._cWaterDay = new THREE.Color('#21555c');
+      this._cWaterSunset = new THREE.Color('#c86d42');
+      this._cWaterNight = new THREE.Color('#0d1a28');
+      this._cWaterStorm = new THREE.Color('#2d3d4a');
+
+      this._tmpCamFwd = new THREE.Vector3();
+      this._tmpSunDir = new THREE.Vector3();
+      this._tmpAxisCenter = new THREE.Vector3();
+      this._tmpSunPt = new THREE.Vector3();
+      this._tmpDelta = new THREE.Vector3();
 
       this.softParticleTex = createSoftGlowTexture();
 
       this.buildSkyCelestials();
       this.buildCloudPool();
+      this.buildHorizonLayer();
       this.buildRainStreaks();
       this.buildRainSplashParticles();
       this.buildFogParticles();
@@ -107,15 +114,41 @@
     buildSkyCelestials() {
       this.sunDisc = new THREE.Mesh(
         new THREE.SphereGeometry(18, 14, 14),
-        new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false })
+        new THREE.MeshBasicMaterial({ color: 0xf2cd88, fog: false })
       );
       this.scene.add(this.sunDisc);
+
+      this.sunHaloMat = new THREE.SpriteMaterial({
+        map: this.softParticleTex,
+        color: 0xeeb868,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        fog: false
+      });
+      this.sunHalo = new THREE.Sprite(this.sunHaloMat);
+      this.sunHalo.scale.set(175, 175, 1);
+      this.scene.add(this.sunHalo);
 
       this.moonDisc = new THREE.Mesh(
         new THREE.SphereGeometry(13, 14, 14),
         new THREE.MeshBasicMaterial({ color: 0xe2e8f0, fog: false })
       );
       this.scene.add(this.moonDisc);
+
+      this.moonHaloMat = new THREE.SpriteMaterial({
+        map: this.softParticleTex,
+        color: 0xbae6fd,
+        transparent: true,
+        opacity: 0.36,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        fog: false
+      });
+      this.moonHalo = new THREE.Sprite(this.moonHaloMat);
+      this.moonHalo.scale.set(96, 96, 1);
+      this.scene.add(this.moonHalo);
 
       const starCount = 200;
       const starPos = new Float32Array(starCount * 3);
@@ -139,10 +172,42 @@
       });
       this.starField = new THREE.Points(starGeo, this.starMat);
       this.scene.add(this.starField);
+
+      this.sunFlares = [];
+      if (typeof THREE.Sprite === 'function' && typeof THREE.SpriteMaterial === 'function') {
+        const flareTex = (global.BDTextures && global.BDTextures.createLensFlareTexture)
+          ? global.BDTextures.createLensFlareTexture()
+          : this.softParticleTex;
+        const flareSpecs = [
+          { color: 0xeec97c, size: 16, offset: 0.28, baseAlpha: 0.14 },
+          { color: 0xeba96a, size: 10, offset: -0.42, baseAlpha: 0.10 },
+          { color: 0xa6cde2, size: 20, offset: -0.82, baseAlpha: 0.08 }
+        ];
+        for (let i = 0; i < flareSpecs.length; i++) {
+          const sp = flareSpecs[i];
+          const fMat = new THREE.SpriteMaterial({
+            map: flareTex,
+            color: sp.color,
+            transparent: true,
+            opacity: 0,
+            depthTest: false,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+            fog: false
+          });
+          const fSprite = new THREE.Sprite(fMat);
+          fSprite.scale.set(sp.size, sp.size, 1);
+          fSprite.visible = false;
+          fSprite.renderOrder = 99;
+          this.scene.add(fSprite);
+          this.sunFlares.push({ sprite: fSprite, mat: fMat, offset: sp.offset, baseAlpha: sp.baseAlpha });
+        }
+      }
     }
 
     buildCloudPool() {
       const tex = global.BDTextures.createCloudTexture();
+      this.cloudTex = tex;
       this.clouds = [];
       for (let i = 0; i < 14; i++) {
         const mat = new THREE.MeshBasicMaterial({
@@ -165,6 +230,63 @@
           oy: 105 + (i % 3) * 18
         });
       }
+
+      this.horizonClouds = [];
+      if (typeof THREE.Sprite === 'function' && typeof THREE.SpriteMaterial === 'function') {
+        for (let i = 0; i < 10; i++) {
+          const hMat = new THREE.SpriteMaterial({
+            map: tex,
+            color: 0xffffff,
+            transparent: true,
+            opacity: 0.45,
+            depthWrite: false,
+            fog: true
+          });
+          const sp = new THREE.Sprite(hMat);
+          const w = 128 + (i % 3) * 28;
+          const h = 48 + (i % 2) * 18;
+          sp.scale.set(w, h, 1);
+          this.scene.add(sp);
+          this.horizonClouds.push({
+            sprite: sp,
+            mat: hMat,
+            angle: (i / 10) * Math.PI * 2,
+            dist: 340 + (i % 3) * 35,
+            oy: 34 + (i % 4) * 6.5,
+            driftRate: 0.004 + (i % 3) * 0.0018
+          });
+        }
+      }
+    }
+
+    buildHorizonLayer() {
+      if (typeof THREE.CylinderGeometry !== 'function') return;
+      const ringGeo = new THREE.CylinderGeometry(545, 558, 34, 48, 1, true);
+      const pos = ringGeo.attributes && ringGeo.attributes.position;
+      if (pos) {
+        for (let i = 0; i < pos.count; i++) {
+          const y = pos.getY(i);
+          if (y > 0) {
+            const x = pos.getX(i);
+            const z = pos.getZ(i);
+            const ang = Math.atan2(z, x);
+            const ridge = Math.sin(ang * 7) * 5.2 + Math.cos(ang * 13) * 3.4 + Math.sin(ang * 23) * 2.1;
+            pos.setY(i, y + ridge);
+          }
+        }
+        pos.needsUpdate = true;
+      }
+      this.horizonMat = new THREE.MeshBasicMaterial({
+        color: 0x3b5949,
+        transparent: true,
+        opacity: 0.56,
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: true
+      });
+      this.horizonRing = new THREE.Mesh(ringGeo, this.horizonMat);
+      this.horizonRing.position.y = 10;
+      this.scene.add(this.horizonRing);
     }
 
     buildRainStreaks() {
@@ -564,12 +686,33 @@
       const sunDy = Math.sin(orbitAngle);
       const sunDz = 0.38;
 
+      if (this.skyMat.uniforms.sunDir) {
+        this.skyMat.uniforms.sunDir.value.set(sunDx, sunDy, sunDz).normalize();
+      }
+      if (this.skyMat.uniforms.sunColor) {
+        const lowSunFactor = Math.max(0, 1 - Math.abs(sunDy) / 0.45);
+        this.skyMat.uniforms.sunColor.value.setHex(lowSunFactor > 0.35 ? 0xe5a468 : 0xe9d2b2);
+      }
+      if (this.skyMat.uniforms.mieIntensity) {
+        this.skyMat.uniforms.mieIntensity.value = Math.max(0.06, (1 - this.cloudCover * 0.72) * (sunDy > -0.1 ? 0.58 : 0.12));
+      }
+
       this.sunDisc.visible = sunDy > -0.08 && this.cloudCover < 0.85;
       this.sunDisc.position.set(physics.x + sunDx * 460, Math.max(-40, sunDy * 460), physics.z + sunDz * 460);
+      this.sunHalo.visible = this.sunDisc.visible;
+      this.sunHalo.position.copy(this.sunDisc.position);
+      const lowSun = Math.max(0, 1 - Math.abs(sunDy) / 0.42);
+      this.sunHaloMat.color.setHex(lowSun > 0.35 ? 0xe58e4c : 0xebd186);
+      this.sunHaloMat.opacity = Math.max(0.10, (0.40 + lowSun * 0.14) * (1 - this.cloudCover * 0.75));
+      const haloSize = 165 + lowSun * 55;
+      this.sunHalo.scale.set(haloSize, haloSize, 1);
 
       const moonDy = -sunDy;
       this.moonDisc.visible = moonDy > -0.08;
       this.moonDisc.position.set(physics.x - sunDx * 450, Math.max(-40, moonDy * 450), physics.z - sunDz * 450);
+      this.moonHalo.visible = this.moonDisc.visible && this.cloudCover < 0.88;
+      this.moonHalo.position.copy(this.moonDisc.position);
+      this.moonHaloMat.opacity = Math.max(0.08, 0.38 * (1 - this.cloudCover * 0.7));
 
       // Directional Light follows sun by day or moon by night
       if (sunDy >= 0.04) {
@@ -606,14 +749,39 @@
       this.starField.position.set(physics.x, 0, physics.z);
       this.starMat.opacity = isDark && this.cloudCover < 0.8 ? (1 - this.cloudCover) * 0.85 : 0;
 
-      // 5. Clouds drift & storm tint
+      // 5. Clouds drift & storm tint + Horizon Clouds & Distant Silhouette Ring
       for (let i = 0; i < this.clouds.length; i++) {
         const c = this.clouds[i];
         c.ox += this.windStrength * 6.5 * dt;
         if (c.ox > 360) c.ox = -360;
         c.mesh.position.set(physics.x + c.ox, c.oy, physics.z + c.oz);
-        c.mat.opacity = this.effectsEnabled ? Math.min(0.88, this.cloudCover * 0.72) : 0;
-        c.mat.color.copy(this._cBotA).lerp(this._cStormTint, this.darkness * 0.7);
+        c.mat.opacity = this.effectsEnabled ? Math.min(0.56, this.cloudCover * 0.46) : 0;
+        c.mat.color.copy(this._cBotA).lerp(this._cStormTint, this.darkness * 0.72).multiplyScalar(0.86);
+      }
+
+      if (this.horizonClouds && this.horizonClouds.length) {
+        const hcOpacity = this.effectsEnabled ? Math.min(0.48, 0.14 + this.cloudCover * 0.36) : 0;
+        for (let i = 0; i < this.horizonClouds.length; i++) {
+          const hc = this.horizonClouds[i];
+          hc.angle += hc.driftRate * Math.max(0.2, this.windStrength) * dt;
+          hc.sprite.position.set(
+            physics.x + Math.cos(hc.angle) * hc.dist,
+            hc.oy,
+            physics.z + Math.sin(hc.angle) * hc.dist
+          );
+          hc.sprite.visible = hcOpacity > 0.02;
+          hc.mat.opacity = hcOpacity;
+          hc.mat.color.copy(this._cBotA).lerp(this._cSunA, lowSun * 0.42).lerp(this._cStormTint, this.darkness * 0.72).multiplyScalar(0.86);
+        }
+      }
+
+      if (this.horizonRing && this.horizonMat) {
+        this.horizonRing.position.set(physics.x, 9.5, physics.z);
+        this.horizonMat.color
+          .copy(this._cFogA)
+          .lerp(this._cBotA, 0.35)
+          .multiplyScalar(isDark ? 0.38 : 0.68);
+        this.horizonMat.opacity = Math.max(0.28, Math.min(0.68, 0.56 - this.fogParticleIntensity * 0.2));
       }
 
       // 6. Dynamic Distance Fog & Near-River Fog
@@ -632,15 +800,17 @@
       // 7. Auto Streetlights, Wet Asphalt Puddle Gloss & Water Reflections
       this.world.setNightLights(streetLightLevel);
 
-      const wetRough = 0.88 - this.wetSurface * 0.74;
-      const wetMetal = 0.05 + this.wetSurface * 0.44;
+      const wetRough = 0.84 - this.wetSurface * 0.77;
+      const wetMetal = 0.08 + this.wetSurface * 0.56;
+      const wetEnv = 0.92 + this.wetSurface * 1.95;
       for (let i = 0; i < this.world.wettableRoadMats.length; i++) {
         const rm = this.world.wettableRoadMats[i];
         rm.roughness = wetRough;
         rm.metalness = wetMetal;
+        rm.envMapIntensity = wetEnv;
       }
       if (this.world.villageRoadMat) {
-        this.world.villageRoadMat.roughness = 0.94 - this.wetSurface * 0.42;
+        this.world.villageRoadMat.roughness = 0.94 - this.wetSurface * 0.46;
       }
 
       // River & Coastal water color reflections (sunrise/sunset warmth, night moonlight, storm slate)
@@ -653,7 +823,9 @@
       for (let i = 0; i < this.world.riverMaterials.length; i++) {
         const wm = this.world.riverMaterials[i];
         wm.color.copy(targetWater).lerp(this._cWaterStorm, this.darkness * 0.65);
-        wm.roughness = 0.12 + this.windStrength * 0.14;
+        wm.roughness = 0.06 + this.windStrength * 0.12;
+        wm.metalness = 0.62;
+        wm.envMapIntensity = 1.75;
       }
 
       // 8. Wind-Driven Rain Streaks + Rain Ground Splashes
@@ -836,11 +1008,16 @@
         activeWarning = '🌫️ RIVER MIST NEAR BRIDGE — DRIVE WITH LOW/HIGH BEAM';
       }
 
+      const fogDensity = fogFar < 120 ? 0.015 : fogFar < 190 ? 0.01 : 0.004;
+
       return {
         clockHours: this.clockHours,
         formattedClock: this.formatClock(this.clockHours),
         timeLabel: this.getTimePhaseLabel(this.clockHours),
         isDark,
+        sunDy,
+        sunDx,
+        sunDz,
         streetLightLevel,
         streetLightsActive: streetLightLevel > 0.15,
         weatherId: this.weatherId,
@@ -850,10 +1027,53 @@
         windStrength: this.windStrength,
         gripFactor: this.gripFactor,
         wetSurface: this.wetSurface,
+        fogDensity,
         lightningFlash: this.lightningFlash,
         nearRiver,
         fogWarning: activeWarning
       };
+    }
+
+    updateLensFlare(camera, envState) {
+      if (!this.sunFlares || !this.sunFlares.length) return;
+      const showSun = Boolean(
+        this.effectsEnabled &&
+        camera &&
+        envState &&
+        envState.sunDy > 0.02 &&
+        this.cloudCover < 0.78 &&
+        envState.rainIntensity < 0.35
+      );
+      if (!showSun) {
+        for (let i = 0; i < this.sunFlares.length; i++) {
+          this.sunFlares[i].sprite.visible = false;
+        }
+        return;
+      }
+
+      camera.getWorldDirection(this._tmpCamFwd);
+      this._tmpSunDir.set(envState.sunDx, envState.sunDy, envState.sunDz).normalize();
+      const dot = this._tmpCamFwd.dot(this._tmpSunDir);
+      if (dot <= 0.74) {
+        for (let i = 0; i < this.sunFlares.length; i++) {
+          this.sunFlares[i].sprite.visible = false;
+        }
+        return;
+      }
+
+      const intensity = Math.pow((dot - 0.74) / 0.26, 1.35) * (1 - this.cloudCover * 0.7);
+      this._tmpAxisCenter.copy(camera.position).addScaledVector(this._tmpCamFwd, 95);
+      this._tmpSunPt.copy(camera.position).addScaledVector(this._tmpSunDir, 95);
+      this._tmpDelta.subVectors(this._tmpAxisCenter, this._tmpSunPt);
+
+      for (let i = 0; i < this.sunFlares.length; i++) {
+        const f = this.sunFlares[i];
+        f.sprite.visible = intensity > 0.02;
+        if (f.sprite.visible) {
+          f.sprite.position.copy(this._tmpAxisCenter).addScaledVector(this._tmpDelta, f.offset);
+          f.mat.opacity = f.baseAlpha * intensity;
+        }
+      }
     }
   }
 

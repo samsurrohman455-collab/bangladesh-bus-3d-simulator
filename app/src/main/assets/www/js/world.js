@@ -174,17 +174,17 @@
   function getTreeShared() {
     if (TREE_SHARED.ready) return TREE_SHARED;
     TREE_SHARED.ready = true;
-    TREE_SHARED.trunkDarkMat = new THREE.MeshStandardMaterial({ color: 0x57412d, roughness: 0.92 });
-    TREE_SHARED.palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x6b5340, roughness: 0.9 });
-    TREE_SHARED.bambooMat = new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.72 });
-    TREE_SHARED.bananaStemMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.8 });
-    TREE_SHARED.leafDarkMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.86 });
-    TREE_SHARED.leafMidMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.84 });
-    TREE_SHARED.leafBrightMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
-    TREE_SHARED.bananaLeafMat = new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.74 });
-    TREE_SHARED.flameMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.78 });
-    TREE_SHARED.flameRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.78 });
-    TREE_SHARED.coconutMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.7 });
+    TREE_SHARED.trunkDarkMat = new THREE.MeshStandardMaterial({ color: 0x523f2e, roughness: 0.92 });
+    TREE_SHARED.palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x655140, roughness: 0.9 });
+    TREE_SHARED.bambooMat = new THREE.MeshStandardMaterial({ color: 0x567330, roughness: 0.74 });
+    TREE_SHARED.bananaStemMat = new THREE.MeshStandardMaterial({ color: 0x456129, roughness: 0.8 });
+    TREE_SHARED.leafDarkMat = new THREE.MeshStandardMaterial({ color: 0x224024, roughness: 0.86 });
+    TREE_SHARED.leafMidMat = new THREE.MeshStandardMaterial({ color: 0x2d542c, roughness: 0.84 });
+    TREE_SHARED.leafBrightMat = new THREE.MeshStandardMaterial({ color: 0x3b6633, roughness: 0.82 });
+    TREE_SHARED.bananaLeafMat = new THREE.MeshStandardMaterial({ color: 0x4d6f2d, roughness: 0.76 });
+    TREE_SHARED.flameMat = new THREE.MeshStandardMaterial({ color: 0xc24921, roughness: 0.78 });
+    TREE_SHARED.flameRedMat = new THREE.MeshStandardMaterial({ color: 0xa62c22, roughness: 0.78 });
+    TREE_SHARED.coconutMat = new THREE.MeshStandardMaterial({ color: 0x475b26, roughness: 0.72 });
 
     TREE_SHARED.canopyGeo = new THREE.DodecahedronGeometry(1, 0);
     TREE_SHARED.coconutGeo = new THREE.SphereGeometry(0.18, 6, 5);
@@ -336,48 +336,57 @@
     BLDG_PALETTE.tankGeo = new THREE.CylinderGeometry(0.45, 0.45, 1.0, 8);
     BLDG_PALETTE.embankmentMat = new THREE.MeshStandardMaterial({ color: 0x5c5334, roughness: 0.96 });
     BLDG_PALETTE.wallMats = [
-      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.85 }),
-      new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.85 }),
-      new THREE.MeshStandardMaterial({ color: 0xfce7f3, roughness: 0.85 }),
-      new THREE.MeshStandardMaterial({ color: 0xdcfce7, roughness: 0.85 }),
-      new THREE.MeshStandardMaterial({ color: 0xf3f4f6, roughness: 0.85 }),
-      new THREE.MeshStandardMaterial({ color: 0xfed7aa, roughness: 0.85 })
+      new THREE.MeshStandardMaterial({ color: 0xded1a8, roughness: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: 0xbfd4e2, roughness: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: 0xdfc4d3, roughness: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: 0xb7d9c2, roughness: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: 0xcfd4da, roughness: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: 0xdeb992, roughness: 0.85 })
     ];
     BLDG_PALETTE.urbanMats = [
-      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.78 }),
-      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.78 }),
-      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.75 }),
-      new THREE.MeshStandardMaterial({ color: 0xfecdd3, roughness: 0.78 }),
-      new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.78 })
+      new THREE.MeshStandardMaterial({ color: 0xc2cbd4, roughness: 0.78 }),
+      new THREE.MeshStandardMaterial({ color: 0xded2a8, roughness: 0.78 }),
+      new THREE.MeshStandardMaterial({ color: 0xadb8c4, roughness: 0.75 }),
+      new THREE.MeshStandardMaterial({ color: 0xdcb0b7, roughness: 0.78 }),
+      new THREE.MeshStandardMaterial({ color: 0xbacfe4, roughness: 0.78 })
     ];
+    const tinTex = global.BDTextures.createTinRoofTexture ? global.BDTextures.createTinRoofTexture() : null;
+    const brickTex = global.BDTextures.createBrickWallTexture ? global.BDTextures.createBrickWallTexture() : null;
     BLDG_PALETTE.roofMats = [
-      new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.52, metalness: 0.28 }),
-      new THREE.MeshStandardMaterial({ color: 0x1e40af, roughness: 0.52, metalness: 0.28 }),
-      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.55, metalness: 0.25 }),
-      new THREE.MeshStandardMaterial({ color: 0x047857, roughness: 0.52, metalness: 0.28 }),
-      new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.55, metalness: 0.25 })
+      new THREE.MeshStandardMaterial({ color: 0x7c2924, map: tinTex, roughness: 0.52, metalness: 0.3 }),
+      new THREE.MeshStandardMaterial({ color: 0x2c466e, map: tinTex, roughness: 0.52, metalness: 0.3 }),
+      new THREE.MeshStandardMaterial({ color: 0x46515c, map: tinTex, roughness: 0.55, metalness: 0.28 }),
+      new THREE.MeshStandardMaterial({ color: 0x265947, map: tinTex, roughness: 0.52, metalness: 0.3 }),
+      new THREE.MeshStandardMaterial({ color: 0x8c4e1c, map: tinTex, roughness: 0.55, metalness: 0.28 })
     ];
     BLDG_PALETTE.awningMats = [
-      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.7 }),
-      new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.7 }),
-      new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.7 }),
-      new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.7 })
+      new THREE.MeshStandardMaterial({ color: 0xa33232, roughness: 0.74 }),
+      new THREE.MeshStandardMaterial({ color: 0x2e548a, roughness: 0.74 }),
+      new THREE.MeshStandardMaterial({ color: 0x246b50, roughness: 0.74 }),
+      new THREE.MeshStandardMaterial({ color: 0xa66421, roughness: 0.74 })
     ];
-    BLDG_PALETTE.plinthMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 });
-    BLDG_PALETTE.doorMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.8 });
-    BLDG_PALETTE.ledgeMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.8 });
-    BLDG_PALETTE.tankMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.45 });
-    BLDG_PALETTE.brickMat = new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.88 });
-    BLDG_PALETTE.hayMat = new THREE.MeshStandardMaterial({ color: 0xca8a04, roughness: 0.95 });
-    BLDG_PALETTE.paddyMat = new THREE.MeshStandardMaterial({ color: 0x4d8a32, roughness: 0.92 });
-    BLDG_PALETTE.mustardMat = new THREE.MeshStandardMaterial({ color: 0xd4b120, roughness: 0.9 });
-    BLDG_PALETTE.pondWaterMat = new THREE.MeshStandardMaterial({ color: 0x0f6b78, roughness: 0.16, metalness: 0.38 });
-    BLDG_PALETTE.whitePostMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
-    BLDG_PALETTE.yellowPostMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.65 });
-    BLDG_PALETTE.redPostMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.65 });
-    BLDG_PALETTE.poleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.75 });
-    BLDG_PALETTE.hillMat = new THREE.MeshStandardMaterial({ color: 0x1e5a32, roughness: 0.93 });
-    BLDG_PALETTE.hillLightMat = new THREE.MeshStandardMaterial({ color: 0x2f7539, roughness: 0.92 });
+    BLDG_PALETTE.shopSignGeo = new THREE.PlaneGeometry(3.4, 0.72);
+    BLDG_PALETTE.shopSignMats = [
+      new THREE.MeshBasicMaterial({ map: global.BDTextures.createSignTexture('#7f1d1d', '#fef08a', '#ffffff', 'চা-নাস্তা • হোটেল', 'TEA & SNACKS'), side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ map: global.BDTextures.createSignTexture('#065f46', '#fde68a', '#ffffff', 'বিসমিল্লাহ স্টোর', 'GROCERY & COLD DRINKS'), side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ map: global.BDTextures.createSignTexture('#1e3a8a', '#f59e0b', '#ffffff', 'মোটর পার্টস', 'TIRE • ENGINE PARTS'), side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ map: global.BDTextures.createSignTexture('#0f766e', '#ffffff', '#fef08a', 'মা ফার্মেসী', 'MEDICINE & FIRST AID'), side: THREE.DoubleSide })
+    ];
+    BLDG_PALETTE.plinthMat = new THREE.MeshStandardMaterial({ color: 0x626e7a, roughness: 0.92 });
+    BLDG_PALETTE.doorMat = new THREE.MeshStandardMaterial({ color: 0x45220b, roughness: 0.82 });
+    BLDG_PALETTE.ledgeMat = new THREE.MeshStandardMaterial({ color: 0x8b96a3, roughness: 0.8 });
+    BLDG_PALETTE.tankMat = new THREE.MeshStandardMaterial({ color: 0x246b8f, roughness: 0.48 });
+    BLDG_PALETTE.brickMat = new THREE.MeshStandardMaterial({ color: brickTex ? 0xffffff : 0x8c3a1d, map: brickTex, roughness: 0.88 });
+    BLDG_PALETTE.hayMat = new THREE.MeshStandardMaterial({ color: 0xa37829, roughness: 0.95 });
+    BLDG_PALETTE.paddyMat = new THREE.MeshStandardMaterial({ color: 0x466b2d, roughness: 0.92 });
+    BLDG_PALETTE.mustardMat = new THREE.MeshStandardMaterial({ color: 0xb59528, roughness: 0.9 });
+    BLDG_PALETTE.pondWaterMat = new THREE.MeshStandardMaterial({ color: 0x2a5458, roughness: 0.18, metalness: 0.34 });
+    BLDG_PALETTE.whitePostMat = new THREE.MeshStandardMaterial({ color: 0xc4cdd6, roughness: 0.75 });
+    BLDG_PALETTE.yellowPostMat = new THREE.MeshStandardMaterial({ color: 0xd1a324, roughness: 0.68 });
+    BLDG_PALETTE.redPostMat = new THREE.MeshStandardMaterial({ color: 0xb03232, roughness: 0.68 });
+    BLDG_PALETTE.poleMat = new THREE.MeshStandardMaterial({ color: 0x606c78, roughness: 0.75 });
+    BLDG_PALETTE.hillMat = new THREE.MeshStandardMaterial({ color: 0x274d2c, roughness: 0.93 });
+    BLDG_PALETTE.hillLightMat = new THREE.MeshStandardMaterial({ color: 0x386135, roughness: 0.92 });
     BLDG_PALETTE.windowMat = new THREE.MeshStandardMaterial({
       color: 0x1e293b,
       emissive: 0x000000,
@@ -515,6 +524,12 @@
     bench.scale.set(w * 0.68, 0.36, 0.45);
     bench.position.set(0, 0.18, d / 2 + 1.12);
     g.add(bench);
+
+    if (p.shopSignMats && p.shopSignMats.length) {
+      const sign = new THREE.Mesh(p.shopSignGeo, p.shopSignMats[v % p.shopSignMats.length]);
+      sign.position.set(0, h + 0.56, d / 2 + 0.08);
+      g.add(sign);
+    }
 
     return { group: g, radius: Math.max(w, d + 1.8) * 0.56 };
   }
@@ -1300,6 +1315,9 @@
       this.tollGates = [];
       this.bridgeZones = [];
       this.constructionZones = [];
+      this.drivableAprons = [];
+      this.silentZones = [];
+      this.silentZoneGrid = new Map();
       this.riverBoats = [];
       this.waterMeshes = [];
       this.riverMaterials = [];
@@ -1435,11 +1453,18 @@
 
     buildOpenWorld() {
       const grassTex = global.BDTextures.createGrassTexture();
+      const terrainNormTex = global.BDTextures.createTerrainNormalTexture ? global.BDTextures.createTerrainNormalTexture() : null;
       this.groundTex = grassTex;
       // Moving infinite ground plane follows player smoothly across all 64 districts
       this.groundMesh = new THREE.Mesh(
         new THREE.PlaneGeometry(3600, 3600),
-        new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.95 })
+        new THREE.MeshStandardMaterial({
+          map: grassTex,
+          normalMap: terrainNormTex,
+          normalScale: new THREE.Vector2(0.45, 0.45),
+          roughness: 0.92,
+          envMapIntensity: 0.45
+        })
       );
       this.groundMesh.rotation.x = -Math.PI / 2;
       this.groundMesh.position.set(0, -0.09, 0);
@@ -1448,7 +1473,16 @@
 
       // Coastal Sea (Bay of Bengal spanning south of Khulna, Barishal, Kuakata & Cox's Bazar Marine Drive)
       const waterTex = global.BDTextures.createWaterTexture();
-      const seaMat = new THREE.MeshStandardMaterial({ map: waterTex, roughness: 0.14, metalness: 0.45 });
+      const waterNormTex = global.BDTextures.createWaterNormalTexture ? global.BDTextures.createWaterNormalTexture() : null;
+      if (waterNormTex) waterNormTex.repeat.set(6, 6);
+      const seaMat = new THREE.MeshStandardMaterial({
+        map: waterTex,
+        normalMap: waterNormTex,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.12,
+        metalness: 0.52,
+        envMapIntensity: 1.4
+      });
       this.riverMaterials.push(seaMat, getBuildingPalette().pondWaterMat);
 
       const bayCoords = [
@@ -1480,27 +1514,35 @@
         });
       }
 
-      // PBR Road materials with procedural puddle roughness maps
+      // PBR Road materials with procedural puddle roughness & normal maps
       const asphaltRoughTex = global.BDTextures.createAsphaltRoughnessTexture();
+      const asphaltNormTex = global.BDTextures.createAsphaltNormalTexture ? global.BDTextures.createAsphaltNormalTexture() : null;
       const hwyTex = global.BDTextures.createHighwayTexture();
       const vilTex = global.BDTextures.createVillageRoadTexture();
       const ctyTex = global.BDTextures.createCityRoadTexture();
       const highwayMat = new THREE.MeshStandardMaterial({
         map: hwyTex,
         roughnessMap: asphaltRoughTex,
-        roughness: 0.88,
-        metalness: 0.05
+        normalMap: asphaltNormTex,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughness: 0.86,
+        metalness: 0.06,
+        envMapIntensity: 0.85
       });
       const villageMat = new THREE.MeshStandardMaterial({ map: vilTex, roughness: 0.94 });
       const cityMat = new THREE.MeshStandardMaterial({
         map: ctyTex,
         roughnessMap: asphaltRoughTex,
-        roughness: 0.88,
-        metalness: 0.05
+        normalMap: asphaltNormTex,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughness: 0.86,
+        metalness: 0.06,
+        envMapIntensity: 0.85
       });
       this.wettableRoadMats.push(highwayMat, cityMat);
       this.villageRoadMat = villageMat;
       this.anisotropyTextures.push(hwyTex, vilTex, ctyTex, asphaltRoughTex, grassTex, waterTex);
+      if (asphaltNormTex) this.anisotropyTextures.push(asphaltNormTex);
 
       // 1. Build Connected National (N1–N8), Regional & Village Road Network
       ROAD_NETWORK_EDGES.forEach((edge) => {
@@ -1530,10 +1572,15 @@
 
         for (let i = 0; i < built.samples.length; i++) {
           const s = built.samples[i];
+          const nextS = i < built.samples.length - 1 ? built.samples[i + 1] : null;
           const rec = {
             ...s,
+            nextX: nextS ? nextS.x : null,
+            nextZ: nextS ? nextS.z : null,
+            nextY: nextS ? nextS.y : null,
             edgeId: edge.id,
             surface: isVillage ? 'village' : 'asphalt',
+            roadHalfW: halfW,
             halfW: halfW + 0.8,
             speedLimit: edge.speedLimit,
             isBridge: !!edge.bridge && !edge.ferry
@@ -1660,6 +1707,25 @@
         apron.position.set(cx, pt.y + 0.015, cz);
         apron.receiveShadow = true;
         chunk.add(apron);
+
+        const entryDriveway = new THREE.Mesh(new THREE.PlaneGeometry(11, 34), apronMat);
+        entryDriveway.rotation.x = -Math.PI / 2;
+        entryDriveway.rotation.z = -yaw;
+        entryDriveway.position.set(pt.x - pt.rx * 11, pt.y + 0.012, pt.z - pt.rz * 11);
+        entryDriveway.receiveShadow = true;
+        chunk.add(entryDriveway);
+
+        this.drivableAprons.push({
+          cx: pt.x - pt.rx * 22,
+          cz: pt.z - pt.rz * 22,
+          rx: pt.rx,
+          rz: pt.rz,
+          tx: pt.tx,
+          tz: pt.tz,
+          halfR: 15.0,
+          halfT: 19.0,
+          y: pt.y + 0.015
+        });
 
         const toWorld = (localRight, localFwd) => ({
           x: cx + pt.rx * localRight + pt.tx * localFwd,
@@ -1864,9 +1930,9 @@
       if (!edge.ferry) {
         const isKeane = edge.bridge.indexOf('Keane') >= 0;
         const steelMat = new THREE.MeshStandardMaterial({
-          color: isKeane ? 0xb91c1c : isJamuna ? 0x1d4ed8 : 0x475569,
-          metalness: 0.6,
-          roughness: 0.35
+          color: isKeane ? 0x8f2d2d : isJamuna ? 0x334d75 : 0x475569,
+          metalness: 0.56,
+          roughness: 0.38
         });
         const concreteMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.8 });
         const startIdx = Math.floor(sLen * (isMega ? 0.27 : 0.32));
@@ -2394,7 +2460,9 @@
       const isHub = loc.category === 'junction' || loc.category === 'market';
 
       // City Plaza Asphalt Pad
-      const padSize = loc.isTerminal ? 58 : isHub ? 50 : 42;
+      const hasServicePad = loc.isTerminal || idx % 3 === 0;
+      const padSize = loc.isTerminal ? 58 : hasServicePad ? 56 : isHub ? 50 : 42;
+      loc.plazaHalf = padSize * 0.5;
       const plazaMat = cityMat.clone();
       plazaMat.polygonOffset = true;
       plazaMat.polygonOffsetFactor = -2;
@@ -2504,6 +2572,9 @@
         hsp.group.rotation.y = Math.atan2(loc.x - spot.x, loc.z - spot.z);
         chunk.add(hsp.group);
         this.addCollider({ x: spot.x, z: spot.z, radius: hsp.radius });
+        const szH = { x: spot.x, z: spot.z, radius: 26, kind: 'hospital', nameBn: `${loc.nameBn || loc.nameEn} হাসপাতাল` };
+        this.silentZones.push(szH);
+        this.insertToGrid(this.silentZoneGrid, szH.x, szH.z, szH);
       }
       if (loc.hasSchool) {
         const spot = this.findClearSpotAround(loc.x, loc.z, 34, 6.8, -2.1);
@@ -2512,6 +2583,9 @@
         sch.group.rotation.y = Math.atan2(loc.x - spot.x, loc.z - spot.z);
         chunk.add(sch.group);
         this.addCollider({ x: spot.x, z: spot.z, radius: sch.radius });
+        const szS = { x: spot.x, z: spot.z, radius: 25, kind: 'school', nameBn: `${loc.nameBn || loc.nameEn} স্কুল` };
+        this.silentZones.push(szS);
+        this.insertToGrid(this.silentZoneGrid, szS.x, szS.z, szS);
       }
 
       // City Bengali Signboard with real division & lat/lon
@@ -2623,7 +2697,7 @@
     }
 
     setTextureQuality(texQuality, maxAniso) {
-      const targetAniso = texQuality === 'low' ? 1 : texQuality === 'medium' ? Math.min(2, maxAniso || 2) : Math.min(8, maxAniso || 4);
+      const targetAniso = texQuality === 'low' ? 1 : texQuality === 'medium' ? Math.min(4, maxAniso || 4) : Math.min(8, maxAniso || 8);
       for (let i = 0; i < this.anisotropyTextures.length; i++) {
         const t = this.anisotropyTextures[i];
         if (t) {
@@ -2766,7 +2840,12 @@
       for (let i = 0; i < this.waterMeshes.length; i++) {
         const w = this.waterMeshes[i];
         if (w.material.map) {
-          w.material.map.offset.y = (elapsed * 0.03) % 1;
+          w.material.map.offset.y = (elapsed * 0.035) % 1;
+          w.material.map.offset.x = Math.sin(elapsed * 0.35) * 0.015;
+        }
+        if (w.material.normalMap) {
+          w.material.normalMap.offset.y = (elapsed * 0.058) % 1;
+          w.material.normalMap.offset.x = Math.cos(elapsed * 0.42) * 0.022;
         }
       }
       for (let i = 0; i < this.riverBoats.length; i++) {
@@ -2794,22 +2873,45 @@
       const candidates = this.queryGrid3x3(this.sampleGrid, x, z);
       let bestDistSq = Infinity;
       let bestSample = candidates[0] || this.roadSamples[0];
+      let bestProjX = bestSample ? bestSample.x : x;
+      let bestProjZ = bestSample ? bestSample.z : z;
+      let bestProjY = bestSample ? bestSample.y : 0;
 
       for (let i = 0; i < candidates.length; i++) {
         const s = candidates[i];
-        const dx = x - s.x;
-        const dz = z - s.z;
+        let px = s.x;
+        let pz = s.z;
+        let py = s.y;
+        if (s.nextX !== null && s.nextX !== undefined) {
+          const abx = s.nextX - s.x;
+          const abz = s.nextZ - s.z;
+          const lenSq = abx * abx + abz * abz;
+          if (lenSq > 0.0001) {
+            const tSeg = Math.max(0, Math.min(1, ((x - s.x) * abx + (z - s.z) * abz) / lenSq));
+            px = s.x + abx * tSeg;
+            pz = s.z + abz * tSeg;
+            py = s.y + ((s.nextY !== null && s.nextY !== undefined ? s.nextY : s.y) - s.y) * tSeg;
+          }
+        }
+        const dx = x - px;
+        const dz = z - pz;
         const dSq = dx * dx + dz * dz;
         if (dSq < bestDistSq) {
           bestDistSq = dSq;
           bestSample = s;
+          bestProjX = px;
+          bestProjZ = pz;
+          bestProjY = py;
         }
       }
 
+      const limits = (global.BDGameConfig && global.BDGameConfig.BD_SPEED_LIMITS) || {
+        highway: 80, bridge: 60, city: 40, village: 40, silentZone: 30
+      };
       const dist = Math.sqrt(bestDistSq);
       let surface = 'grass';
-      let elevation = bestSample ? bestSample.y - 0.04 : 0;
-      let speedLimit = 80;
+      let elevation = bestProjY - 0.04;
+      let speedLimit = limits.highway || 80;
       let isBridge = false;
 
       // Fast spatial check for nearby city plazas
@@ -2817,20 +2919,55 @@
       const nearLocs = this.queryGrid3x3(this.locationGrid, x, z);
       for (let i = 0; i < nearLocs.length; i++) {
         const l = nearLocs[i];
-        if (Math.abs(x - l.x) < 28 && Math.abs(z - l.z) < 28) {
+        const plazaHalf = l.plazaHalf || 24;
+        if (Math.abs(x - l.x) < plazaHalf && Math.abs(z - l.z) < plazaHalf) {
           inCity = true;
           surface = 'asphalt';
           elevation = computeElevationAtWorld(l.x, l.z, false, 0, 0) - 0.04;
-          speedLimit = 50;
+          speedLimit = limits.city || 40;
           break;
+        }
+      }
+
+      // Check highway rest-stop / service complex aprons
+      if (!inCity && this.drivableAprons && this.drivableAprons.length) {
+        for (let i = 0; i < this.drivableAprons.length; i++) {
+          const a = this.drivableAprons[i];
+          const dx = x - a.cx;
+          const dz = z - a.cz;
+          const lr = dx * a.rx + dz * a.rz;
+          const lt = dx * a.tx + dz * a.tz;
+          if (Math.abs(lr) <= a.halfR && Math.abs(lt) <= a.halfT) {
+            surface = 'asphalt';
+            elevation = a.y;
+            speedLimit = Math.min(speedLimit, 35);
+            break;
+          }
         }
       }
 
       if (!inCity && bestSample && dist <= bestSample.halfW) {
         surface = bestSample.surface;
-        elevation = bestSample.y;
+        elevation = bestProjY;
         speedLimit = bestSample.speedLimit;
         isBridge = bestSample.isBridge;
+        if (isBridge) speedLimit = Math.min(speedLimit, limits.bridge || 60);
+        if (surface === 'village') speedLimit = Math.min(speedLimit, limits.village || 40);
+      }
+
+      let isSilentZone = false;
+      let silentZoneKind = null;
+      const nearSilent = this.queryGrid3x3(this.silentZoneGrid, x, z);
+      for (let i = 0; i < nearSilent.length; i++) {
+        const sz = nearSilent[i];
+        const dx = x - sz.x;
+        const dz = z - sz.z;
+        if (dx * dx + dz * dz <= sz.radius * sz.radius) {
+          isSilentZone = true;
+          silentZoneKind = sz.kind;
+          speedLimit = Math.min(speedLimit, limits.silentZone || 30);
+          break;
+        }
       }
 
       let onSpeedBump = false;
@@ -2868,8 +3005,20 @@
       }
 
       const lateralOffset = bestSample
-        ? (x - bestSample.x) * bestSample.rx + (z - bestSample.z) * bestSample.rz
+        ? (x - bestProjX) * bestSample.rx + (z - bestProjZ) * bestSample.rz
         : 0;
+
+      const zoneType = isSilentZone
+        ? 'silent'
+        : inCity
+          ? 'city'
+          : isBridge
+            ? 'bridge'
+            : surface === 'village'
+              ? 'village'
+              : surface === 'grass'
+                ? 'offroad'
+                : 'highway';
 
       return {
         surface,
@@ -2878,10 +3027,118 @@
         isBrokenRoad,
         inConstruction,
         isBridge,
+        isSilentZone,
+        silentZoneKind,
+        zoneType,
         speedLimit,
         lateralOffset,
         nearestSample: bestSample,
         roadDist: dist
+      };
+    }
+
+    constrainToRoad(x, z, margin = 1.15) {
+      let bestDistSq = Infinity;
+      let bestX = x;
+      let bestZ = z;
+      let bestY = 0;
+
+      // 1. Check nearby city/terminal asphalt plazas
+      const nearLocs = this.queryGrid3x3(this.locationGrid, x, z);
+      for (let i = 0; i < nearLocs.length; i++) {
+        const l = nearLocs[i];
+        const half = Math.max(12, (l.plazaHalf || 24) - margin);
+        const cx = Math.max(l.x - half, Math.min(l.x + half, x));
+        const cz = Math.max(l.z - half, Math.min(l.z + half, z));
+        if (cx === x && cz === z) {
+          return { clamped: false, x, z, nx: 0, nz: 0, y: computeElevationAtWorld(l.x, l.z, false, 0, 0) - 0.04 };
+        }
+        const dSq = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestX = cx;
+          bestZ = cz;
+          bestY = computeElevationAtWorld(l.x, l.z, false, 0, 0) - 0.04;
+        }
+      }
+
+      // 2. Check highway rest-stop & service station aprons
+      if (this.drivableAprons && this.drivableAprons.length) {
+        for (let i = 0; i < this.drivableAprons.length; i++) {
+          const a = this.drivableAprons[i];
+          const dx = x - a.cx;
+          const dz = z - a.cz;
+          const lr = dx * a.rx + dz * a.rz;
+          const lt = dx * a.tx + dz * a.tz;
+          const hR = Math.max(3, a.halfR - margin);
+          const hT = Math.max(4, a.halfT - margin);
+          const cr = Math.max(-hR, Math.min(hR, lr));
+          const ct = Math.max(-hT, Math.min(hT, lt));
+          if (cr === lr && ct === lt) {
+            return { clamped: false, x, z, nx: 0, nz: 0, y: a.y };
+          }
+          const cx = a.cx + a.rx * cr + a.tx * ct;
+          const cz = a.cz + a.rz * cr + a.tz * ct;
+          const dSq = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            bestX = cx;
+            bestZ = cz;
+            bestY = a.y;
+          }
+        }
+      }
+
+      // 3. Check connected road segments (highways, city roads, village roads, bridges)
+      const candidates = this.queryGrid3x3(this.sampleGrid, x, z);
+      for (let i = 0; i < candidates.length; i++) {
+        const s = candidates[i];
+        let px = s.x;
+        let pz = s.z;
+        let py = s.y;
+        if (s.nextX !== null && s.nextX !== undefined) {
+          const abx = s.nextX - s.x;
+          const abz = s.nextZ - s.z;
+          const lenSq = abx * abx + abz * abz;
+          if (lenSq > 0.0001) {
+            const tSeg = Math.max(0, Math.min(1, ((x - s.x) * abx + (z - s.z) * abz) / lenSq));
+            px = s.x + abx * tSeg;
+            pz = s.z + abz * tSeg;
+            py = s.y + ((s.nextY !== null && s.nextY !== undefined ? s.nextY : s.y) - s.y) * tSeg;
+          }
+        }
+        const dx = x - px;
+        const dz = z - pz;
+        const dSq = dx * dx + dz * dz;
+        const allowed = Math.max(2.6, (s.roadHalfW || (s.halfW - 0.8)) - margin);
+        if (dSq <= allowed * allowed) {
+          return { clamped: false, x, z, nx: 0, nz: 0, y: py };
+        }
+        const d = Math.sqrt(dSq);
+        const cx = px + (dx / d) * allowed;
+        const cz = pz + (dz / d) * allowed;
+        const edgeDistSq = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+        if (edgeDistSq < bestDistSq) {
+          bestDistSq = edgeDistSq;
+          bestX = cx;
+          bestZ = cz;
+          bestY = py;
+        }
+      }
+
+      if (!Number.isFinite(bestDistSq)) {
+        return { clamped: false, x, z, nx: 0, nz: 0, y: 0 };
+      }
+      const rx = bestX - x;
+      const rz = bestZ - z;
+      const rLen = Math.hypot(rx, rz);
+      return {
+        clamped: true,
+        x: bestX,
+        z: bestZ,
+        nx: rLen > 1e-5 ? rx / rLen : 0,
+        nz: rLen > 1e-5 ? rz / rLen : 0,
+        y: bestY
       };
     }
 

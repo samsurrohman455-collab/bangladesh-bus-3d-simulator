@@ -67,33 +67,49 @@
       const dmgScale = sev * 1.45;
       const affected = [];
 
+      const engUpg = (this.save.upgrades && this.save.upgrades.engine) || 0;
+      const engineArmor = Math.max(0.55, 1 - engUpg * 0.1);
+
       // Determine directional hit zones (0 = front, PI = rear, +-PI/2 = sides)
+      // Bumpers and chassis absorb minor/moderate scrapes (sev <= 6) before the engine block takes damage.
       const absAng = Math.abs(relAngleRad || 0);
       if (absAng < 0.75) {
-        p.frontBumper = Math.max(0, p.frontBumper - dmgScale * 1.3);
-        p.headlights = Math.max(0, p.headlights - dmgScale * 0.9);
-        p.windshield = Math.max(0, p.windshield - dmgScale * (sev > 8 ? 1.0 : 0.45));
-        p.radiator = Math.max(0, p.radiator - dmgScale * 0.75);
-        p.engine = Math.max(0, p.engine - dmgScale * 0.55);
-        affected.push('Front Bumper', 'Headlights', 'Windshield', 'Radiator');
-        if (sev > 9) m.coolantLevel = Math.max(0, m.coolantLevel - sev * 1.4);
+        p.frontBumper = Math.max(0, p.frontBumper - dmgScale * 1.15);
+        p.headlights = Math.max(0, p.headlights - dmgScale * 0.75);
+        p.windshield = Math.max(0, p.windshield - dmgScale * (sev > 9 ? 0.85 : 0.35));
+        affected.push('Front Bumper', 'Headlights', 'Windshield');
+        if (sev > 5.5) {
+          const radDmg = Math.min(7.0, (sev - 5.5) * 0.42 * engineArmor);
+          p.radiator = Math.max(0, p.radiator - radDmg);
+          affected.push('Radiator');
+        }
+        if (sev > 6.5) {
+          const engDmg = Math.min(5.5, (sev - 6.5) * 0.28 * engineArmor);
+          p.engine = Math.max(0, p.engine - engDmg);
+          affected.push('Engine');
+        }
+        if (sev > 13) m.coolantLevel = Math.max(0, m.coolantLevel - (sev - 13) * 0.75);
       } else if (absAng > 2.35) {
-        p.rearBumper = Math.max(0, p.rearBumper - dmgScale * 1.35);
-        p.tailLights = Math.max(0, p.tailLights - dmgScale * 0.95);
-        p.engine = Math.max(0, p.engine - dmgScale * 0.75);
-        affected.push('Rear Bumper', 'Tail Lights', 'Engine');
+        p.rearBumper = Math.max(0, p.rearBumper - dmgScale * 1.2);
+        p.tailLights = Math.max(0, p.tailLights - dmgScale * 0.8);
+        affected.push('Rear Bumper', 'Tail Lights');
+        if (sev > 6.5) {
+          const rearEngDmg = Math.min(6.0, (sev - 6.5) * 0.32 * engineArmor);
+          p.engine = Math.max(0, p.engine - rearEngDmg);
+          affected.push('Engine');
+        }
       } else {
-        p.bodyPanels = Math.max(0, p.bodyPanels - dmgScale * 1.15);
-        p.doors = Math.max(0, p.doors - dmgScale * 0.7);
-        p.sideWindows = Math.max(0, p.sideWindows - dmgScale * 0.65);
-        p.tires = Math.max(0, p.tires - dmgScale * 0.75);
-        p.suspension = Math.max(0, p.suspension - dmgScale * 0.7);
+        p.bodyPanels = Math.max(0, p.bodyPanels - dmgScale * 1.0);
+        p.doors = Math.max(0, p.doors - dmgScale * 0.6);
+        p.sideWindows = Math.max(0, p.sideWindows - dmgScale * 0.55);
+        p.tires = Math.max(0, p.tires - dmgScale * 0.65);
+        p.suspension = Math.max(0, p.suspension - dmgScale * 0.55);
         affected.push('Body Panels', 'Doors', 'Side Windows', 'Tires', 'Suspension');
       }
 
-      if (sev > 7) {
-        m.tirePressure = Math.max(15, m.tirePressure - sev * 1.6);
-        if (m.tirePressure < 42 || (sev > 13 && Math.random() < 0.45)) {
+      if (sev > 8.5) {
+        m.tirePressure = Math.max(15, m.tirePressure - (sev - 2) * 1.2);
+        if (m.tirePressure < 42 || (sev > 14 && Math.random() < 0.35)) {
           m.punctured = true;
           affected.push('Punctured Tire');
         }
@@ -123,15 +139,15 @@
       const m = this.save.mechanics;
       const moving = speedKmh > 1.5;
 
-      // 1. Engine Temperature simulation
+      // 1. Engine Temperature simulation (balanced cooling & gradual heat buildup)
       const coolingEfficiency = (p.radiator / 100) * (m.coolantLevel / 100);
-      const oilFrictionPenalty = m.oilLevel < 40 ? (40 - m.oilLevel) * 0.14 : 0;
-      const targetTemp = 80 + throttle * 16 + (1 - coolingEfficiency) * 28 + oilFrictionPenalty + (p.engine < 60 ? 12 : 0);
-      const tempRate = targetTemp > m.engineTemp ? 0.22 : 0.35;
+      const oilFrictionPenalty = m.oilLevel < 30 ? (30 - m.oilLevel) * 0.1 : 0;
+      const targetTemp = 79 + throttle * 11 + (1 - coolingEfficiency) * 18 + oilFrictionPenalty + (p.engine < 45 ? 8 : 0);
+      const tempRate = targetTemp > m.engineTemp ? 0.16 : 0.42;
       m.engineTemp = Math.max(65, Math.min(125, m.engineTemp + (targetTemp - m.engineTemp) * tempRate * dt));
 
-      if (m.engineTemp > 110) {
-        p.engine = Math.max(0, p.engine - 0.65 * dt);
+      if (m.engineTemp > 115) {
+        p.engine = Math.max(0, p.engine - 0.12 * dt);
       }
 
       // 2. Fluid, Brake & Tire Wear
@@ -140,8 +156,8 @@
         const kmDelta = (speedKmh / 3600) * dt;
         m.tireWear = Math.max(0, m.tireWear - kmDelta * 1.15 * roughFactor);
         p.tires = Math.max(0, Math.min(p.tires, m.tireWear + 10));
-        m.oilLevel = Math.max(0, m.oilLevel - kmDelta * 0.45);
-        m.coolantLevel = Math.max(0, m.coolantLevel - kmDelta * (p.radiator < 70 ? 2.2 : 0.28));
+        m.oilLevel = Math.max(0, m.oilLevel - kmDelta * 0.15);
+        m.coolantLevel = Math.max(0, m.coolantLevel - kmDelta * (p.radiator < 50 ? 0.65 : 0.1));
 
         if (brake > 0) {
           m.brakeCondition = Math.max(10, m.brakeCondition - dt * 0.18 * (speedKmh / 60));
@@ -190,14 +206,14 @@
       const m = this.save.mechanics;
       const engineStalled =
         fuel <= 0.1 ||
-        m.engineTemp >= 118 ||
-        p.engine <= 10 ||
+        m.engineTemp >= 120 ||
+        p.engine <= 5 ||
         m.battery <= 5;
 
-      const engineHealth = (p.engine / 100) * (0.6 + 0.4 * (m.oilLevel / 100));
-      const overheatPenalty = m.engineTemp > 104 ? 0.72 : 1.0;
+      const engineHealth = (0.45 + 0.55 * (p.engine / 100)) * (0.72 + 0.28 * (m.oilLevel / 100));
+      const overheatPenalty = m.engineTemp > 108 ? 0.82 : 1.0;
       const tireGripPenalty = m.punctured ? 0.76 : 0.75 + 0.25 * (m.tirePressure / 100);
-      const powerMult = Math.max(0.32, engineHealth * overheatPenalty * (m.punctured ? 0.78 : 1.0));
+      const powerMult = Math.max(0.4, engineHealth * overheatPenalty * (m.punctured ? 0.78 : 1.0));
       const brakeMult = Math.max(0.38, (0.45 + 0.55 * (m.brakeCondition / 100)) * tireGripPenalty);
       const steerPull = (m.punctured ? 0.085 : 0) + (p.suspension < 60 ? (60 - p.suspension) * 0.0012 : 0);
       const suspMult = Math.max(0.4, 0.5 + 0.5 * (p.suspension / 100));
@@ -302,23 +318,50 @@
       };
     }
 
-    calculateFuelCost(pctToAdd, fuelType) {
-      const unitPrice = FUEL_PRICES[fuelType] || FUEL_PRICES.diesel;
-      // 1% of bus tank ~ 0.14 unit scale for balanced mobile game economy
-      return Math.max(0, Math.round(pctToAdd * (unitPrice * 0.14)));
+    calculateFuelCost(pctToAdd, fuelType, busSpec) {
+      const type = fuelType || (busSpec && busSpec.fuelType) || 'diesel';
+      const unitPrice = FUEL_PRICES[type] || FUEL_PRICES.diesel;
+      const defaultCap = type === 'cng' ? 180 : type === 'ev' ? 240 : 280;
+      const tankCap = (busSpec && busSpec.tankLiters) || defaultCap;
+      // 12% of physical coach capacity maps cleanly onto trip economy while keeping authentic BD ratios
+      const scaledUnits = (pctToAdd / 100) * tankCap * 0.12;
+      return Math.max(0, Math.round(scaledUnits * unitPrice));
     }
 
-    refuel(pctToAdd, fuelType) {
+    refuel(pctToAdd, fuelType, busSpec) {
+      const type = fuelType || (busSpec && busSpec.fuelType) || 'diesel';
       const needed = Math.min(pctToAdd, 100 - this.save.fuel);
-      if (needed < 0.5) return { ok: false, msg: 'Fuel tank is already full!' };
-      const cost = this.calculateFuelCost(needed, fuelType);
-      if (this.save.taka < cost) return { ok: false, msg: `Need ৳ ${cost.toLocaleString()} for ${fuelType.toUpperCase()}!` };
+      if (needed < 0.5) {
+        return { ok: false, msg: type === 'ev' ? 'ব্যাটারি আগে থেকেই ১০০% চার্জ!' : 'ফুয়েল ট্যাংক আগে থেকেই পূর্ণ!' };
+      }
+      const cost = this.calculateFuelCost(needed, type, busSpec);
+      const labelMap = {
+        diesel: { bn: 'ডিজেল', en: 'Diesel', unit: 'লিটার' },
+        petrol: { bn: 'পেট্রোল', en: 'Petrol', unit: 'লিটার' },
+        octane: { bn: 'অকটেন', en: 'Octane', unit: 'লিটার' },
+        cng: { bn: 'সিএনজি', en: 'CNG', unit: 'ঘনমিটার' },
+        ev: { bn: 'ইভি চার্জ', en: 'EV Charge', unit: 'kWh' }
+      };
+      const meta = labelMap[type] || labelMap.diesel;
+      if (this.save.taka < cost) {
+        return { ok: false, msg: `${meta.bn} নিতে ৳ ${cost.toLocaleString()} প্রয়োজন!` };
+      }
+
+      const defaultCap = type === 'cng' ? 180 : type === 'ev' ? 240 : 280;
+      const tankCap = (busSpec && busSpec.tankLiters) || defaultCap;
+      const addedUnits = Math.max(1, Math.round((needed / 100) * tankCap));
 
       this.save.taka -= cost;
       this.save.fuel = Math.min(100, this.save.fuel + needed);
-      this.logEconomy('expense', `${fuelType === 'petrol' ? 'Petrol' : 'Diesel'} Refuel (+${Math.round(needed)}%)`, cost);
+      this.logEconomy('expense', `${meta.en} (+${addedUnits} ${meta.unit})`, cost);
       persistSave(this.save);
-      return { ok: true, cost, added: Math.round(needed), msg: `Refueled +${Math.round(needed)}% ${fuelType.toUpperCase()} (-৳ ${cost}).` };
+      return {
+        ok: true,
+        cost,
+        added: Math.round(needed),
+        addedUnits,
+        msg: `+${addedUnits} ${meta.unit} ${meta.bn} লোড সম্পন্ন (-৳ ${cost.toLocaleString()})`
+      };
     }
 
     washBus() {

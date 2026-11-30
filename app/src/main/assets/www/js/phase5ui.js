@@ -29,6 +29,7 @@
       this.terminalsTab = 'routes';
       this.economyTab = 'reports';
       this.onlineTab = 'account';
+      this.dailyRevealReward = null;
       this.bindTabs();
     }
 
@@ -416,13 +417,87 @@
       }));
     }
 
+    syncEconomyTabButtons() {
+      const strip = document.getElementById('economy-tabs');
+      if (!strip) return;
+      strip.querySelectorAll('.tab-btn').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-tab') === this.economyTab);
+      });
+    }
+
+    renderEconomyDailyBanner(dm, p) {
+      const bannerEl = document.getElementById('economy-daily-banner');
+      if (!bannerEl) return;
+      const latest = this.dailyRevealReward || (dm.unseenReward ? (dm.tripReward || dm.loginReward || dm.rewardLog[0]) : null);
+      const celebrate = Boolean(latest);
+      const missionsDone = (dm.loginBonusClaimed ? 1 : 0) + (dm.firstTripBonusClaimed ? 1 : 0);
+
+      let titleHtml = `🎁 Daily Missions (${missionsDone}/2 Completed) • 🔥 ${p.dailyStreak || 0}d Streak`;
+      let subHtml = dm.firstTripBonusClaimed
+        ? 'All Daily Mission random bonuses collected today! Come back tomorrow to keep your streak.'
+        : 'Complete your 1st route trip today for a Mystery Bonus Roll (৳2,400 – ৳8,000+ & XP)!';
+
+      if (latest) {
+        const perkTxt = latest.perkLabel ? ` • ${escHtml(latest.perkLabel)}` : '';
+        titleHtml = `🎉 ${escHtml(latest.title)} Unlocked! <span class="badge-pill ${latest.badgeClass || 'badge-amber'}">${escHtml(latest.tierLabel)}</span>`;
+        subHtml = `Random Bonus Won: <b style="color:#fde68a">+৳${latest.taka.toLocaleString()}</b> • <b style="color:#6ee7b7">+${latest.xp} XP</b>${perkTxt}`;
+      }
+
+      const showClaimLogin = !dm.loginBonusClaimed;
+      const showViewTab = this.economyTab !== 'progress';
+      bannerEl.innerHTML = `
+        <div class="dm-banner ${celebrate ? 'dm-celebrate' : ''}">
+          <div class="dm-banner-main">
+            <div class="dm-banner-title">${titleHtml}</div>
+            <div class="dm-banner-sub">${subHtml}</div>
+          </div>
+          <div class="dm-banner-actions">
+            <span class="badge-pill">Login ${dm.loginBonusClaimed ? '✅' : '🎁'}</span>
+            <span class="badge-pill ${dm.firstTripBonusClaimed ? '' : 'badge-amber'}">1st Trip ${dm.firstTripBonusClaimed ? '✅' : '0/1'}</span>
+            ${showClaimLogin ? '<button id="dm-banner-claim" class="btn btn-primary" style="padding:5px 10px;font-size:11px;">🎁 Claim Login</button>' : ''}
+            ${showViewTab ? '<button id="dm-banner-open-tab" class="btn btn-secondary" style="padding:5px 10px;font-size:11px;">🏆 Rewards</button>' : ''}
+          </div>
+        </div>
+      `;
+
+      const claimBtn = document.getElementById('dm-banner-claim');
+      if (claimBtn) {
+        claimBtn.addEventListener('click', () => {
+          const res = this.game.company.claimDailyLoginMission();
+          if (res.ok) {
+            this.dailyRevealReward = res.reward;
+            this.game.sound.playChime();
+            this.game.refreshMenuStats();
+          }
+          this.game.showToast(res.msg);
+          this.renderEconomyModal();
+        });
+      }
+      const openTabBtn = document.getElementById('dm-banner-open-tab');
+      if (openTabBtn) {
+        openTabBtn.addEventListener('click', () => {
+          this.economyTab = 'progress';
+          this.syncEconomyTabButtons();
+          this.renderEconomyModal();
+        });
+      }
+    }
+
     renderEconomyModal() {
       const g = this.game;
       const c = g.save.company;
       const p = g.save.progression;
+      const dm = g.company.ensureDailyMissionState();
       const body = document.getElementById('economy-tab-body');
       document.getElementById('economy-modal-sub').textContent =
         `Balance: ৳${Math.round(g.save.taka).toLocaleString()} • Day ${c.dayNumber} • Level ${p.level} (${p.xp} XP)`;
+
+      this.syncEconomyTabButtons();
+      this.renderEconomyDailyBanner(dm, p);
+      if (dm.unseenReward) {
+        g.company.markDailyRewardsSeen();
+        g.refreshMenuStats();
+      }
 
       if (this.economyTab === 'reports') {
         body.innerHTML = `
@@ -490,17 +565,69 @@
         return;
       }
 
-      // Progression & Achievements Tab
+      // Daily Missions, Progression & Achievements Tab
       const nextXp = Math.pow(p.level, 2) * 250;
       const pct = Math.min(100, Math.round((p.xp / Math.max(1, nextXp)) * 100));
+      const loginFresh = this.dailyRevealReward && this.dailyRevealReward.kind === 'login';
+      const tripFresh = this.dailyRevealReward && this.dailyRevealReward.kind === 'first_trip';
+      const lr = dm.loginReward;
+      const tr = dm.tripReward;
+
       body.innerHTML = `
         <div class="p5-grid">
+          <div class="p5-card" style="grid-column: 1 / -1;">
+            <div class="p5-row">
+              <h3>🎯 Today's Daily Missions &amp; Random Bonus Rolls</h3>
+              <span class="badge-pill badge-amber">🔥 Login Streak: ${p.dailyStreak || 0} Day${(p.dailyStreak || 0) === 1 ? '' : 's'}</span>
+            </div>
+            <div class="dm-mission-grid">
+              <div class="dm-mission-card ${dm.loginBonusClaimed ? 'completed' : ''} ${loginFresh ? 'fresh' : ''}">
+                <div class="p5-row">
+                  <b>☀️ Daily Login Bonus</b>
+                  <span class="badge-pill ${dm.loginBonusClaimed ? (lr && lr.badgeClass ? lr.badgeClass : '') : 'badge-amber'}">${dm.loginBonusClaimed ? (lr ? escHtml(lr.tierLabel) : '✅ Claimed') : '🎁 Ready'}</span>
+                </div>
+                ${dm.loginBonusClaimed && lr ? `
+                  <div class="dm-reward-summary">+৳${lr.taka.toLocaleString()} • +${lr.xp} XP${lr.perkLabel ? ` • ${escHtml(lr.perkLabel)}` : ''}</div>
+                  <small>Claimed today at ${escHtml(lr.time || 'Login')} • Random tier: ${escHtml(lr.tier)}</small>
+                ` : `
+                  <small>Roll a random reward (৳1,550 – ৳8,800 + XP + perk) every day you sign in.</small>
+                  <button id="p5-claim-daily" class="btn btn-primary" style="margin-top:4px;">🎁 CLAIM DAILY LOGIN BONUS</button>
+                `}
+              </div>
+
+              <div class="dm-mission-card ${dm.firstTripBonusClaimed ? 'completed' : ''} ${tripFresh ? 'fresh' : ''}">
+                <div class="p5-row">
+                  <b>🚌 First Trip of the Day</b>
+                  <span class="badge-pill ${dm.firstTripBonusClaimed ? (tr && tr.badgeClass ? tr.badgeClass : '') : 'badge-blue'}">${dm.firstTripBonusClaimed ? (tr ? escHtml(tr.tierLabel) : '✅ Claimed') : '0 / 1 Trip'}</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill ${dm.firstTripBonusClaimed ? 'bar-green' : 'bar-amber'}" style="width:${dm.firstTripBonusClaimed ? 100 : 0}%"></div></div>
+                ${dm.firstTripBonusClaimed && tr ? `
+                  <div class="dm-reward-summary">+৳${tr.taka.toLocaleString()} • +${tr.xp} XP${tr.perkLabel ? ` • ${escHtml(tr.perkLabel)}` : ''}</div>
+                  <small>First trip completed at ${escHtml(tr.time || 'Route Finish')} • Random tier: ${escHtml(tr.tier)}</small>
+                ` : `
+                  <small>Finish any highway route mission today to unlock a mystery bonus roll (৳2,850 – ৳13,500 + XP)!</small>
+                `}
+              </div>
+            </div>
+            ${(dm.rewardLog && dm.rewardLog.length) ? `
+              <div style="margin-top:4px;">
+                <small style="display:block;margin-bottom:4px;font-weight:700;">📜 Recent Daily Bonus Rolls</small>
+                ${dm.rewardLog.slice(0, 4).map((entry) => `
+                  <div class="lb-row" style="margin-bottom:3px;">
+                    <span><b>${escHtml(entry.title)}</b> <small>(${escHtml(entry.date)} • ${escHtml(entry.tierLabel)})</small></span>
+                    <span class="badge-pill ${entry.badgeClass || ''}">+৳${Number(entry.taka || 0).toLocaleString()} • +${entry.xp} XP</span>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+
           <div class="p5-card">
-            <h3>🎖️ Captain Progression &amp; Daily Bonus</h3>
+            <h3>🎖️ Captain Progression</h3>
             <small>Driver Level: <b>Lv ${p.level}</b> (${p.xp}/${nextXp} XP)</small>
             <div class="bar-track"><div class="bar-fill bar-green" style="width:${pct}%"></div></div>
-            <small>Driving Skill Rating: <b>${Math.round(p.drivingRating || 96)}%</b> • Convoys Completed: <b>${p.convoysCompleted || 0}</b> • Login Streak: <b>${p.dailyStreak || 0}d</b></small>
-            <button id="p5-claim-daily" class="btn btn-primary" style="margin-top:6px;">🎁 CLAIM DAILY LOGIN REWARD</button>
+            <small>Driving Skill Rating: <b>${Math.round(p.drivingRating || 96)}%</b> • Convoys Completed: <b>${p.convoysCompleted || 0}</b></small>
+            <small>Completed Trips Total: <b>${g.save.tripsCompleted || 0}</b> • Distance: <b>${(g.save.totalDistanceKm || 0).toFixed(1)} km</b></small>
           </div>
           <div class="p5-card">
             <h3>🏆 Career Achievements (${(p.achievements || []).length}/${ACHIEVEMENTS_CATALOG.length})</h3>
@@ -516,12 +643,19 @@
           </div>
         </div>
       `;
-      document.getElementById('p5-claim-daily').addEventListener('click', () => {
-        const res = g.company.claimDailyReward();
-        if (res.ok) { g.sound.playChime(); g.refreshMenuStats(); }
-        g.showToast(res.msg);
-        this.renderEconomyModal();
-      });
+      const claimBtn = document.getElementById('p5-claim-daily');
+      if (claimBtn) {
+        claimBtn.addEventListener('click', () => {
+          const res = g.company.claimDailyLoginMission();
+          if (res.ok) {
+            this.dailyRevealReward = res.reward;
+            g.sound.playChime();
+            g.refreshMenuStats();
+          }
+          g.showToast(res.msg);
+          this.renderEconomyModal();
+        });
+      }
     }
 
     async renderOnlineModal(triggerFetch = false) {
